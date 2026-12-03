@@ -1,0 +1,30 @@
+name: Validate and build parking data
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 2 5 * *'
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test tests/core.test.mjs
+      - run: node --check public/app-v100.mjs && node --check src/worker.mjs
+      - name: Build from owner-provided official CSV
+        run: |
+          if [ -f input/parking.csv ]; then python tools/build_data.py input/parking.csv; else echo 'No official CSV provided; existing manifest retained.'; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parking-build
+          path: |
+            public/
+            src/
+            wrangler.toml
+            package.json
