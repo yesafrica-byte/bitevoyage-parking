@@ -1,10 +1,10 @@
-// BiteVoyage Parking Navigator — Worker V1.0.2
+// BiteVoyage Parking Navigator — Worker V1.0.3
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
 const allowed = ['https://www.bitevoyage.com', 'https://bitevoyage.com'];
 const SEOUL_HOST = 'openapi.seoul.go.kr:8088';
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 
 function json(data, status = 200, origin = '') {
   return new Response(JSON.stringify(data), { status, headers: {
@@ -104,9 +104,11 @@ export default { async fetch(req, env, ctx) {
 
     // Fixed public sample only: no user-supplied URL or key, no production key, no raw rows returned.
     if (u.pathname === '/api/diagnostics/seoul') {
-      const result = await cached(req, ctx, 'seoul-sample-http-v102', async () => {
-        const page = await seoulPage('http', 'sample', 1, 5);
-        return { status: 'ok', mode: 'public_sample', protocol: 'http',
+      const protocol = u.searchParams.get('protocol') || 'http';
+      if (protocol !== 'http' && protocol !== 'https') return json({ error: 'protocol' }, 400, origin);
+      const result = await cached(req, ctx, 'seoul-sample-v103-' + protocol, async () => {
+        const page = await seoulPage(protocol, 'sample', 1, 5);
+        return { status: 'ok', mode: 'public_sample', protocol,
           providerCode: page.providerCode, total: page.total, received: page.rows.length,
           retrievedAt: new Date().toISOString() };
       }, 60);
