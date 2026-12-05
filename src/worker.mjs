@@ -236,9 +236,14 @@ export default { async fetch(req, env, ctx) {
         freshness, sourceUpdatedAt: null, displayAllowed: false
       });
     }
-    // V1.1.0 r3: shared validation, diagnostics unchanged; authenticated preview only.
-    if (u.pathname === '/api/diagnostics/ts-pilot' || u.pathname === '/api/preview/ts-pilot') {
+    // V1.1.0 r4: opt-in public pilot, shared fail-closed validation; r2/r3 unchanged.
+    if (u.pathname === '/api/diagnostics/ts-pilot' || u.pathname === '/api/preview/ts-pilot' || u.pathname === '/api/live/ts-pilot') {
       const preview = u.pathname === '/api/preview/ts-pilot';
+      const publicPilot = u.pathname === '/api/live/ts-pilot';
+      // Explicit operator opt-in, independent from the protected preview token.
+      if (publicPilot && env.PARKING_TS_PILOT_PUBLIC !== 'enabled') {
+        return json({status:'pilot_disabled', pilotRevision:'r4', displayAllowed:false}, 403, origin);
+      }
       if (preview) {
         const secret = env.PARKING_PILOT_PREVIEW_TOKEN;
         if (typeof secret !== 'string' || !/^[A-Za-z0-9_-]{48,128}$/.test(secret)) {
@@ -258,7 +263,9 @@ export default { async fetch(req, env, ctx) {
         if (!same) return json({status:'unauthorized', displayAllowed:false}, 401, origin);
       }
       const report = (status, extra = {}, http = 200) => json({
-        status, workerVersion: VERSION, pilotRevision: preview ? 'r3' : 'r2', mode: 'staging_only',
+        status, workerVersion: VERSION, pilotRevision: publicPilot ? 'r4' : preview ? 'r3' : 'r2',
+        mode: publicPilot ? 'pilot_public' : 'staging_only',
+        ...(publicPilot ? {source:'TS', freshnessBasis:'retrievedAt', publicDisplay:false} : {}),
         ...(preview ? {previewOnly:true, source:'TS', sourceUpdatedAt:null} : {}),
         productionReady: false, displayAllowed: false, sourceUpdatedAt: null,
         ...extra
@@ -278,7 +285,7 @@ export default { async fetch(req, env, ctx) {
       let snapshot;
       try { snapshot = await env.PARKING_LIVE_KV.get('ts-seoul-snapshot:staging', 'json'); }
       catch { return report('kv_read_error', {}, 503); }
-      if (snapshot === null) return report('no_data');
+      if (snapshot === null) return report('no_data', {}, publicPilot ? 503 : 200);
       const m = snapshot?.metadata, rows = snapshot?.rows;
       if (!Array.isArray(rows) || rows.length < 1 || rows.length > 400 ||
           m?.status !== 'ok' || m.source !== 'TS' || m.sidoCd !== '11' ||
@@ -307,6 +314,7 @@ export default { async fetch(req, env, ctx) {
         ts.set(r.tsId, r);
         oldest = Math.min(oldest, t);
       }
+      if (publicPilot && (end > now || received > now)) return report('invalid_timestamp', {}, 503);
       const ageMs = Math.max(0, now - oldest);
       const freshness = ageMs > 1800000 ? 'expired' : ageMs > 1200000 ? 'delayed' : 'recently_collected';
       const timing = {freshness, ageSeconds: Math.floor(ageMs / 1000),
@@ -341,7 +349,7 @@ export default { async fetch(req, env, ctx) {
         return {name:p.name, state};
       });
       const matched = sites.filter(s => s.state === 'matched').length;
-      if (preview) {
+      if (preview || publicPilot) {
         // Fail closed on any mismatch or old data. Never promote staging to production.
         const finalAgeMs = Math.max(0, Date.now() - oldest);
         const finalFreshness = finalAgeMs > 1800000 ? 'expired' : finalAgeMs > 1200000 ? 'delayed' : 'recently_collected';
@@ -356,6 +364,11 @@ export default { async fetch(req, env, ctx) {
             availabilityState:r.available===0 ? 'full' : ratio<=0.2 ? 'busy' : ratio<=0.5 ? 'moderate' : 'available',
             retrievedAt:r.retrievedAt, sourceUpdatedAt:null};
         });
+        if (publicPilot) return report('ok', {...info,
+          displayAllowed:true, publicDisplay:true,
+          oldestRetrievedAt:new Date(oldest).toISOString(),
+          validUntil:new Date(oldest + 1200000).toISOString(),
+          sites:values});
         return report('ok', {...info, readyForReview:true, sites:values});
       }
       return report(matched === pilot.length ? 'ok' : 'review_required', {
