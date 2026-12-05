@@ -1,4 +1,4 @@
-// BiteVoyage Parking Navigator — Worker V1.1.0 r3
+// BiteVoyage Parking Navigator — Worker V1.1.0 r6
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
@@ -237,13 +237,18 @@ export default { async fetch(req, env, ctx) {
       });
     }
     // V1.1.0 r4: opt-in public pilot, shared fail-closed validation; r2/r3 unchanged.
-    if (u.pathname === '/api/diagnostics/ts-pilot' || u.pathname === '/api/preview/ts-pilot' || u.pathname === '/api/live/ts-pilot' || u.pathname === '/api/diagnostics/ts-mapping') {
+    if (u.pathname === '/api/diagnostics/ts-pilot' || u.pathname === '/api/preview/ts-pilot' || u.pathname === '/api/live/ts-pilot' || u.pathname === '/api/diagnostics/ts-mapping' || u.pathname === '/api/preview/ts-pilot-expanded' || u.pathname === '/api/live/ts-pilot-expanded') {
       const mappingReview = u.pathname === '/api/diagnostics/ts-mapping';
-      const preview = u.pathname === '/api/preview/ts-pilot';
-      const publicPilot = u.pathname === '/api/live/ts-pilot';
+      const expanded = u.pathname.endsWith('/ts-pilot-expanded');
+      const preview = u.pathname === '/api/preview/ts-pilot' || (expanded && u.pathname.startsWith('/api/preview/'));
+      const publicPilot = u.pathname === '/api/live/ts-pilot' || (expanded && u.pathname.startsWith('/api/live/'));
+      const revision = expanded ? 'r6' : publicPilot ? 'r4' : preview ? 'r3' : 'r2';
       // Explicit operator opt-in, independent from the protected preview token.
       if (publicPilot && env.PARKING_TS_PILOT_PUBLIC !== 'enabled') {
-        return json({status:'pilot_disabled', pilotRevision:'r4', displayAllowed:false}, 403, origin);
+        return json({status:'pilot_disabled', pilotRevision:revision, displayAllowed:false}, 403, origin);
+      }
+      if (publicPilot && expanded && env.PARKING_TS_PILOT_EXPANDED !== 'enabled') {
+        return json({status:'expansion_disabled', pilotRevision:'r6', displayAllowed:false}, 403, origin);
       }
       if (preview) {
         const secret = env.PARKING_PILOT_PREVIEW_TOKEN;
@@ -264,7 +269,7 @@ export default { async fetch(req, env, ctx) {
         if (!same) return json({status:'unauthorized', displayAllowed:false}, 401, origin);
       }
       const report = (status, extra = {}, http = 200) => json({
-        status, workerVersion: VERSION, pilotRevision: publicPilot ? 'r4' : preview ? 'r3' : 'r2',
+        status, workerVersion: VERSION, pilotRevision: revision,
         ...(mappingReview ? {mappingRevision:'r5', reviewOnly:true, publicDisplay:false, facilityMatched:132, facilityMissing:105} : {}),
         mode: publicPilot ? 'pilot_public' : 'staging_only',
         ...(publicPilot ? {source:'TS', freshnessBasis:'retrievedAt', publicDisplay:false} : {}),
@@ -283,8 +288,8 @@ export default { async fetch(req, env, ctx) {
         {"baseId":"114-2-000018:9ca94da6a59c6ce11e95","tsId":"07922-11191-00001-00-1","name":"신영시장","address":"서울특별시 양천구 신월동 114-16","distanceM":0.0,"capacity":23,"lat":37.533088,"lon":126.836284,"kind":"공영"},
         {"baseId":"117-2-000009:c6554db2f7e6de8d4220","tsId":"08564-11291-00001-00-1","name":"시흥4동 효봉 주차장","address":"서울특별시 금천구 독산로50마길 6","distanceM":0.17,"capacity":69,"lat":37.46074109,"lon":126.9109725,"kind":"공영"}
       ];
-      // r5: additional offline candidates, diagnostics only; never included in public/preview routes.
-      if (mappingReview) pilot.push(
+      // r6: expanded routes are separate; legacy nine-site routes remain unchanged.
+      if (mappingReview || expanded) pilot.push(
         {"baseId":"108-2-000009:6ba44a694da27193eae5","name":"우이동","address":"서울특별시 강북구 삼양로155길 33","capacity":82,"kind":"공영","lat":37.6567143,"lon":127.0115891,"distanceM":0.19,"tsId":"01006-11291-00002-00-1"},
         {"baseId":"108-2-000021:f05a6a1d76eacf105ba6","name":"가오리","address":"서울특별시 강북구 삼양로107길 30","capacity":120,"kind":"공영","lat":37.6416051,"lon":127.0149889,"distanceM":9.41,"tsId":"01034-11291-00001-00-1"},
         {"baseId":"108-2-000017:282350c4be7dc6a48e7a","name":"수유일공원","address":"서울특별시 강북구 삼양로79길 5","capacity":91,"kind":"공영","lat":37.6306612,"lon":127.0174444,"distanceM":4.84,"tsId":"01102-11291-00002-00-1"},
