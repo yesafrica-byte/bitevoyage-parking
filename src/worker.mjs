@@ -4,7 +4,7 @@ import { seoulRow, joinSeoul } from './providers.mjs';
 
 const allowed = ['https://www.bitevoyage.com', 'https://bitevoyage.com'];
 const SEOUL_HOST = 'openapi.seoul.go.kr:8088';
-const VERSION = '1.0.6';
+const VERSION = '1.0.0';
 
 function json(data, status = 200, origin = '') {
   return new Response(JSON.stringify(data), { status, headers: {
