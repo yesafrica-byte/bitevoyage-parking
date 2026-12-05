@@ -1,10 +1,10 @@
-// BiteVoyage Parking Navigator — Worker V1.0.3
+// BiteVoyage Parking Navigator — Worker V1.0.4
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
 const allowed = ['https://www.bitevoyage.com', 'https://bitevoyage.com'];
 const SEOUL_HOST = 'openapi.seoul.go.kr:8088';
-const VERSION = '1.0.3';
+const VERSION = '1.0.4';
 
 function json(data, status = 200, origin = '') {
   return new Response(JSON.stringify(data), { status, headers: {
@@ -75,6 +75,61 @@ async function seoul(env, mode) {
   return rows;
 }
 
+
+// TS official guide 2026-10-01, v1.5. Fixed, bounded diagnostics only.
+const TS_BASE = 'https://apis.data.go.kr/B553881/Parking_v1/';
+const TS_OPS = Object.freeze({
+  facility: ['PrkSttusInfo_v1', 'PrkSttusInfo'],
+  operation: ['PrkOprInfo_v1', 'PrkOprInfo'],
+  realtime: ['PrkRealtimeInfo_v1', 'PrkRealtimeInfo']
+});
+function tsCode(v) {
+  const s = String(v ?? '');
+  return /^\d{1,2}$/.test(s) ? s : 'UNKNOWN';
+}
+function tsInt(v) {
+  if ((typeof v !== 'number' && typeof v !== 'string') || !/^\d+$/.test(String(v).trim())) return null;
+  const n = Number(v); return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+function tsSample(row, kind) {
+  const id = String(row?.prk_center_id ?? '');
+  const result = { providerId: /^[\w-]{1,64}$/.test(id) ? id : null };
+  if (kind === 'realtime') {
+    const total = tsInt(row?.pkfc_ParkingLots_total), available = tsInt(row?.pkfc_Available_ParkingLots_total);
+    Object.assign(result, {capacity: total, available: total !== null && total > 0 && available !== null && available <= total ? available : null, observedAt: null});
+  }
+  return result;
+}
+async function tsDiagnostic(env, kind) {
+  const [operation, listKey] = TS_OPS[kind];
+  let key = String(env.TS_API_KEY || '').trim();
+  // Accept decoded key or a once URL-encoded key; URLSearchParams encodes it once.
+  if (/%[0-9a-f]{2}/i.test(key)) {
+    try { key = decodeURIComponent(key); } catch { throw new UpstreamError('invalid_key_encoding'); }
+  }
+  if (!key) throw new UpstreamError('missing_api_key');
+  const url = new URL(TS_BASE + operation);
+  for (const [k,v] of Object.entries({serviceKey:key,numOfRows:'5',pageNo:'1',format:'2',sidoCd:'11',sigunguCd:'11110'})) url.searchParams.set(k,v);
+  let res;
+  try { res = await fetch(url.toString(), {redirect:'manual',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}}); }
+  catch (e) { throw new UpstreamError(['TimeoutError','AbortError'].includes(e?.name)?'timeout':'network_or_tls_error'); }
+  const raw = await res.text();
+  // Portal error envelopes can be XML even when JSON was requested. Never echo raw text.
+  const xmlCode = raw.match(/<returnReasonCode>\s*(\d{1,2})\s*<\/returnReasonCode>/i)?.[1];
+  if (xmlCode) throw new UpstreamError('provider_response_error',{providerCode:tsCode(xmlCode),httpStatus:res.status});
+  if (!res.ok) throw new UpstreamError('http_error',{httpStatus:res.status});
+  let body;
+  try { body = JSON.parse(raw); } catch { throw new UpstreamError('invalid_json'); }
+  const code = tsCode(body?.resultCode);
+  if (!['0','00'].includes(code)) throw new UpstreamError('provider_response_error',{providerCode:code});
+  const total = tsInt(body?.totalCount), rows = body?.[listKey];
+  if (total === null || (!Array.isArray(rows) && !(total===0 && rows==null))) throw new UpstreamError('invalid_schema');
+  const items = rows ?? [];
+  if (items.length > 5 || items.length > total || (total > 0 && items.length === 0)) throw new UpstreamError('invalid_schema');
+  return {status:'ok',mode:'authenticated_diagnostic',protocol:'https',operation,providerCode:code,total,received:items.length,
+    scope:{sidoCd:'11',sigunguCd:'11110'},sample:items.map(r=>tsSample(r,kind)),retrievedAt:new Date().toISOString(),observedAt:null};
+}
+
 function errorFields(e) {
   return e instanceof UpstreamError ? { code: e.code, ...e.detail } : { code: 'internal_error' };
 }
@@ -98,7 +153,7 @@ export default { async fetch(req, env, ctx) {
   try {
     if (u.pathname === '/api/health') return json({
       version: VERSION, seoulConfigured: !!env.SEOUL_API_KEY,
-      placesConfigured: !!env.KAKAO_REST_KEY, ts: 'requires verified provider contract',
+      placesConfigured: !!env.KAKAO_REST_KEY, tsConfigured: !!env.TS_API_KEY, ts: 'diagnostics_only',
       seoulLiveMode: liveMode(env)
     }, 200, origin);
 
@@ -113,6 +168,19 @@ export default { async fetch(req, env, ctx) {
           retrievedAt: new Date().toISOString() };
       }, 60);
       return json(result, 200, origin);
+    }
+
+
+    // Fixed region/page and three allowed operations. Cache success AND failure to reduce quota use.
+    if (u.pathname === '/api/diagnostics/ts') {
+      const kind = u.searchParams.get('kind') || 'realtime';
+      if (!Object.hasOwn(TS_OPS,kind)) return json({error:'kind'},400,origin);
+      if (!env.TS_API_KEY) return json({status:'not_configured',code:'ts_key_missing'},200,origin);
+      const result = await cached(req,ctx,'ts-diagnostic-v104-'+kind,async()=>{
+        try { return await tsDiagnostic(env,kind); }
+        catch(e) { return {status:'upstream_error',protocol:'https',operation:TS_OPS[kind][0],...errorFields(e)}; }
+      },300);
+      return json(result,result.status==='ok'?200:502,origin);
     }
 
     if (u.pathname === '/api/places') {
