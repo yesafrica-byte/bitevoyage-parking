@@ -187,6 +187,58 @@ export default { async fetch(req, env, ctx) {
       seoulLiveMode: liveMode(env)
     }, 200, origin);
 
+
+        // V1.1.0 r1: read-only staging diagnostics; never publish parking counts.
+    if (u.pathname === '/api/diagnostics/ts-kv') {
+      const report = (status, extra = {}, http = 200) => json({
+        status, workerVersion: VERSION, mode: 'staging_only',
+        productionReady: false, ...extra
+      }, http, origin);
+      if (!env.PARKING_LIVE_KV) return report('not_configured', {}, 503);
+      let snapshot;
+      try {
+        snapshot = await env.PARKING_LIVE_KV.get('ts-seoul-snapshot:staging', 'json');
+      } catch { return report('kv_read_error', {}, 503); }
+      if (snapshot === null) return report('no_data');
+      const m = snapshot?.metadata, rows = snapshot?.rows;
+      const valid = Array.isArray(rows) && rows.length > 0 && rows.length <= 400 &&
+        m?.status === 'ok' && m.source === 'TS' && m.sidoCd === '11' &&
+        m.format === 'xml' && m.productionReady === false &&
+        m.providerTotal === rows.length && m.received === rows.length &&
+        m.validUniqueRows === rows.length && m.duplicateRows === 0 &&
+        m.invalidRows === 0 && m.sourceUpdatedAt === null;
+      if (!valid) return report('invalid_snapshot', {}, 503);
+      const now = Date.now();
+      const start = Date.parse(m.startedAt), end = Date.parse(m.completedAt);
+      const received = Date.parse(m.receivedAt);
+      if (![start, end, received].every(Number.isFinite) ||
+          start > end || end > now + 60000 || received > now + 60000 ||
+          received < end - 60000) return report('invalid_timestamp', {}, 503);
+      const ids = new Set();
+      let oldest = end;
+      for (const r of rows) {
+        const t = Date.parse(r?.retrievedAt);
+        if (typeof r?.tsId !== 'string' || !/^[0-9A-Za-z-]{1,80}$/.test(r.tsId) ||
+            ids.has(r.tsId) || !Number.isSafeInteger(r.total) || r.total <= 0 ||
+            !Number.isSafeInteger(r.available) || r.available < 0 || r.available > r.total ||
+            r.sourceUpdatedAt !== null || !Number.isFinite(t) || t < start || t > end) {
+          return report('invalid_row', {}, 503);
+        }
+        ids.add(r.tsId);
+        oldest = Math.min(oldest, t);
+      }
+      const ageSeconds = Math.max(0, Math.floor((now - oldest) / 1000));
+      const freshness = now - oldest > 1800000 ? 'expired' :
+                        now - oldest > 1200000 ? 'delayed' : 'recently_collected';
+      return report('ok', {
+        received: rows.length, validUniqueRows: ids.size,
+        completedAt: m.completedAt, receivedAt: m.receivedAt,
+        oldestRetrievedAt: new Date(oldest).toISOString(), ageSeconds,
+        freshness, sourceUpdatedAt: null, displayAllowed: false
+      });
+    }
+
+
     // Fixed public sample only: no user-supplied URL or key, no production key, no raw rows returned.
     if (u.pathname === '/api/diagnostics/seoul') {
       const protocol = u.searchParams.get('protocol') || 'http';
