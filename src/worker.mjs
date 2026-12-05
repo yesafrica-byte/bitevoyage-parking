@@ -1,10 +1,10 @@
-// BiteVoyage Parking Navigator — Worker V1.0.5
+// BiteVoyage Parking Navigator — Worker V1.0.6
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
 const allowed = ['https://www.bitevoyage.com', 'https://bitevoyage.com'];
 const SEOUL_HOST = 'openapi.seoul.go.kr:8088';
-const VERSION = '1.0.5';
+const VERSION = '1.0.6';
 
 function json(data, status = 200, origin = '') {
   return new Response(JSON.stringify(data), { status, headers: {
@@ -78,6 +78,7 @@ async function seoul(env, mode) {
 
 // TS official guide 2026-10-01, v1.5. Fixed, bounded diagnostics only.
 const TS_TIMEOUT_MS = 25000;
+const TS_ROWS = 10;
 const TS_BASE = 'https://apis.data.go.kr/B553881/Parking_v1/';
 const TS_OPS = Object.freeze({
   facility: ['PrkSttusInfo_v1', 'PrkSttusInfo'],
@@ -101,6 +102,34 @@ function tsSample(row, kind) {
   }
   return result;
 }
+// Parse the documented TS XML envelope only; no DTD/entity expansion.
+function tsXmlTag(xml, name) {
+  const match = xml.match(new RegExp('<'+name+'(?:\\s[^>]*)?>\\s*([^<>]*?)\\s*</'+name+'\\s*>','i'));
+  return match ? match[1].trim() : null;
+}
+function tsParseXml(raw, listKey) {
+  if (raw.length > 1000000 || /<!DOCTYPE|<!ENTITY/i.test(raw) || !/^\s*(?:<\?xml[^?]*\?>\s*)?<response(?:\s[^>]*)?>[\s\S]*<\/response>\s*$/i.test(raw)) {
+    throw new UpstreamError('invalid_xml');
+  }
+  const code = tsCode(tsXmlTag(raw,'resultCode'));
+  if (!['0','00'].includes(code)) throw new UpstreamError('provider_response_error',{providerCode:code});
+  const total = tsInt(tsXmlTag(raw,'totalCount'));
+  const list = raw.match(new RegExp('<'+listKey+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+listKey+'\\s*>','i'));
+  const emptyList = new RegExp('<'+listKey+'\\s*/>','i').test(raw);
+  if (total === null || (!list && !(total === 0 && (emptyList || !new RegExp('<'+listKey+'(?:\\s|>)','i').test(raw))))) throw new UpstreamError('invalid_schema');
+  const items = [];
+  if (list) {
+    const remainder = list[1].replace(/<Prk(?:\s[^>]*)?>([\s\S]*?)<\/Prk\s*>/gi, (_, block) => {
+      const row = {};
+      for (const field of ['prk_center_id','pkfc_ParkingLots_total','pkfc_Available_ParkingLots_total']) row[field] = tsXmlTag(block,field);
+      if (!/^[\w-]{1,64}$/.test(row.prk_center_id || '')) throw new UpstreamError('invalid_schema');
+      items.push(row);
+      return '';
+    });
+    if (remainder.trim()) throw new UpstreamError('invalid_schema');
+  }
+  return {code,total,items};
+}
 async function tsDiagnostic(env, kind) {
   const [operation, listKey] = TS_OPS[kind];
   let key = String(env.TS_API_KEY || '').trim();
@@ -110,31 +139,25 @@ async function tsDiagnostic(env, kind) {
   }
   if (!key) throw new UpstreamError('missing_api_key');
   const url = new URL(TS_BASE + operation);
-  for (const [k,v] of Object.entries({serviceKey:key,numOfRows:'5',pageNo:'1',format:'2',sidoCd:'11',sigunguCd:'11110'})) url.searchParams.set(k,v);
+  for (const [k,v] of Object.entries({serviceKey:key,numOfRows:String(TS_ROWS),pageNo:'1',format:'1',sidoCd:'11'})) url.searchParams.set(k,v);
   let res, raw, stage = 'headers';
   const signal = AbortSignal.timeout(TS_TIMEOUT_MS);
   try {
-    res = await fetch(url.toString(), {redirect:'manual',signal,headers:{Accept:'application/json'}});
+    res = await fetch(url.toString(), {redirect:'manual',signal,headers:{Accept:'application/xml, text/xml;q=0.9'}});
     stage = 'body';
     raw = await res.text();
   } catch (e) {
     const timeout = signal.aborted || ['TimeoutError','AbortError'].includes(e?.name);
     throw new UpstreamError(timeout?'timeout':stage==='body'?'body_read_error':'network_or_tls_error',{stage});
   }
-  // Portal error envelopes can be XML even when JSON was requested. Never echo raw text.
+  // Portal error envelopes are XML. Never echo raw text.
   const xmlCode = raw.match(/<returnReasonCode>\s*(\d{1,2})\s*<\/returnReasonCode>/i)?.[1];
   if (xmlCode) throw new UpstreamError('provider_response_error',{providerCode:tsCode(xmlCode),httpStatus:res.status});
   if (!res.ok) throw new UpstreamError('http_error',{httpStatus:res.status});
-  let body;
-  try { body = JSON.parse(raw); } catch { throw new UpstreamError('invalid_json'); }
-  const code = tsCode(body?.resultCode);
-  if (!['0','00'].includes(code)) throw new UpstreamError('provider_response_error',{providerCode:code});
-  const total = tsInt(body?.totalCount), rows = body?.[listKey];
-  if (total === null || (!Array.isArray(rows) && !(total===0 && rows==null))) throw new UpstreamError('invalid_schema');
-  const items = rows ?? [];
-  if (items.length > 5 || items.length > total || (total > 0 && items.length === 0)) throw new UpstreamError('invalid_schema');
-  return {status:'ok',mode:'authenticated_diagnostic',protocol:'https',operation,providerCode:code,total,received:items.length,
-    scope:{sidoCd:'11',sigunguCd:'11110'},sample:items.map(r=>tsSample(r,kind)),retrievedAt:new Date().toISOString(),observedAt:null};
+  const {code,total,items} = tsParseXml(raw,listKey);
+  if (items.length > TS_ROWS || items.length > total || (total > 0 && items.length === 0)) throw new UpstreamError('invalid_schema');
+  return {status:'ok',mode:'authenticated_diagnostic',protocol:'https',format:'xml',operation,providerCode:code,total,received:items.length,
+    scope:{sidoCd:'11'},sample:items.map(r=>tsSample(r,kind)),retrievedAt:new Date().toISOString(),observedAt:null};
 }
 
 function errorFields(e) {
@@ -183,11 +206,11 @@ export default { async fetch(req, env, ctx) {
       const kind = u.searchParams.get('kind') || 'realtime';
       if (!Object.hasOwn(TS_OPS,kind)) return json({error:'kind'},400,origin);
       if (!env.TS_API_KEY) return json({status:'not_configured',code:'ts_key_missing'},200,origin);
-      const result = await cached(req,ctx,'ts-diagnostic-v105-'+kind,async()=>{
+      const result = await cached(req,ctx,'ts-diagnostic-v106-xml-'+kind,async()=>{
         const started = Date.now();
         let data;
         try { data = await tsDiagnostic(env,kind); }
-        catch(e) { data = {status:'upstream_error',protocol:'https',operation:TS_OPS[kind][0],...errorFields(e)}; }
+        catch(e) { data = {status:'upstream_error',protocol:'https',format:'xml',operation:TS_OPS[kind][0],...errorFields(e)}; }
         return {...data, workerVersion:VERSION, timeoutMs:TS_TIMEOUT_MS, elapsedMs:Date.now()-started, testedAt:new Date().toISOString()};
       },300);
       return json(result,result.status==='ok'?200:502,origin);
