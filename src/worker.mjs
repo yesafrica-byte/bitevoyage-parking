@@ -237,7 +237,8 @@ export default { async fetch(req, env, ctx) {
       });
     }
     // V1.1.0 r4: opt-in public pilot, shared fail-closed validation; r2/r3 unchanged.
-    if (u.pathname === '/api/diagnostics/ts-pilot' || u.pathname === '/api/preview/ts-pilot' || u.pathname === '/api/live/ts-pilot') {
+    if (u.pathname === '/api/diagnostics/ts-pilot' || u.pathname === '/api/preview/ts-pilot' || u.pathname === '/api/live/ts-pilot' || u.pathname === '/api/diagnostics/ts-mapping') {
+      const mappingReview = u.pathname === '/api/diagnostics/ts-mapping';
       const preview = u.pathname === '/api/preview/ts-pilot';
       const publicPilot = u.pathname === '/api/live/ts-pilot';
       // Explicit operator opt-in, independent from the protected preview token.
@@ -264,6 +265,7 @@ export default { async fetch(req, env, ctx) {
       }
       const report = (status, extra = {}, http = 200) => json({
         status, workerVersion: VERSION, pilotRevision: publicPilot ? 'r4' : preview ? 'r3' : 'r2',
+        ...(mappingReview ? {mappingRevision:'r5', reviewOnly:true, publicDisplay:false, facilityMatched:132, facilityMissing:105} : {}),
         mode: publicPilot ? 'pilot_public' : 'staging_only',
         ...(publicPilot ? {source:'TS', freshnessBasis:'retrievedAt', publicDisplay:false} : {}),
         ...(preview ? {previewOnly:true, source:'TS', sourceUpdatedAt:null} : {}),
@@ -281,6 +283,18 @@ export default { async fetch(req, env, ctx) {
         {"baseId":"114-2-000018:9ca94da6a59c6ce11e95","tsId":"07922-11191-00001-00-1","name":"신영시장","address":"서울특별시 양천구 신월동 114-16","distanceM":0.0,"capacity":23,"lat":37.533088,"lon":126.836284,"kind":"공영"},
         {"baseId":"117-2-000009:c6554db2f7e6de8d4220","tsId":"08564-11291-00001-00-1","name":"시흥4동 효봉 주차장","address":"서울특별시 금천구 독산로50마길 6","distanceM":0.17,"capacity":69,"lat":37.46074109,"lon":126.9109725,"kind":"공영"}
       ];
+      // r5: additional offline candidates, diagnostics only; never included in public/preview routes.
+      if (mappingReview) pilot.push(
+        {"baseId":"108-2-000009:6ba44a694da27193eae5","name":"우이동","address":"서울특별시 강북구 삼양로155길 33","capacity":82,"kind":"공영","lat":37.6567143,"lon":127.0115891,"distanceM":0.19,"tsId":"01006-11291-00002-00-1"},
+        {"baseId":"108-2-000021:f05a6a1d76eacf105ba6","name":"가오리","address":"서울특별시 강북구 삼양로107길 30","capacity":120,"kind":"공영","lat":37.6416051,"lon":127.0149889,"distanceM":9.41,"tsId":"01034-11291-00001-00-1"},
+        {"baseId":"108-2-000017:282350c4be7dc6a48e7a","name":"수유일공원","address":"서울특별시 강북구 삼양로79길 5","capacity":91,"kind":"공영","lat":37.6306612,"lon":127.0174444,"distanceM":4.84,"tsId":"01102-11291-00002-00-1"},
+        {"baseId":"108-2-000016:03c9e7526f764858d56f","name":"오패산","address":"서울특별시 강북구 도봉로34길 54","capacity":76,"kind":"공영","lat":37.6220897,"lon":127.0311622,"distanceM":4.09,"tsId":"01162-11291-00001-00-1"},
+        {"baseId":"108-2-000019:b9b18b544c66da92dbf1","name":"삼양마을공원","address":"서울특별시 강북구 삼양로47길 15","capacity":95,"kind":"공영","lat":37.622899,"lon":127.0182175,"distanceM":0.74,"tsId":"01184-11291-00001-00-1"},
+        {"baseId":"108-2-000018:c3c0dbd679d2e08e60be","name":"대지시장길","address":"서울특별시 강북구 솔샘로 243-8","capacity":47,"kind":"공영","lat":37.6201434,"lon":127.0202413,"distanceM":4.56,"tsId":"01189-11291-00001-00-1"},
+        {"baseId":"118-2-000001:726d85bb45af75202f9c","name":"영등포본동제1 공영주차장","address":"서울특별시 영등포구 영신로10길 15","capacity":194,"kind":"공영","lat":37.514358,"lon":126.909151,"distanceM":0.0,"tsId":"07307-11291-00001-00-1"},
+        {"baseId":"118-2-000009:1bbbad0f872a25c8b7db","name":"영등포본동제2공영주차장","address":"서울특별시 영등포구 신길로60길 34","capacity":61,"kind":"공영","lat":37.51332414,"lon":126.914068,"distanceM":0.0,"tsId":"07315-11291-00001-00-1"},
+        {"baseId":"118-2-000012:0476400afcab83b4d411","name":"대림1동공영주차장","address":"서울특별시 영등포구 대림로22길 2","capacity":155,"kind":"공영","lat":37.49314271,"lon":126.901609,"distanceM":0.0,"tsId":"07429-11291-00001-00-1"}
+      );
       if (!env.PARKING_LIVE_KV) return report('not_configured', {}, 503);
       let snapshot;
       try { snapshot = await env.PARKING_LIVE_KV.get('ts-seoul-snapshot:staging', 'json'); }
