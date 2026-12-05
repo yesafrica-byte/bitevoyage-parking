@@ -239,6 +239,100 @@ export default { async fetch(req, env, ctx) {
     }
 
 
+        // V1.1.0 r2: fixed nine-site pilot, read-only shadow diagnostics.
+    // Never return availability, occupancy, or live payloads on this endpoint.
+    if (u.pathname === '/api/diagnostics/ts-pilot') {
+      const report = (status, extra = {}, http = 200) => json({
+        status, workerVersion: VERSION, pilotRevision: 'r2', mode: 'staging_only',
+        productionReady: false, displayAllowed: false, sourceUpdatedAt: null,
+        ...extra
+      }, http, origin);
+      const pilot = [
+        {"baseId":"101-1-000021:67db8a349189d1bd3770","tsId":"04513-11191-00002-00-1","name":"서소문올리브타워옆 공영주차장","address":"서울특별시 중구 세종대로9길 41","distanceM":0.16,"capacity":16,"lat":37.56135823,"lon":126.9729963,"kind":"공영"},
+        {"baseId":"101-1-000008:096cb6582d622deff971","tsId":"04527-11191-00001-00-1","name":"국제화재빌딩옆 공영주차장","address":"서울특별시 중구 소월로 16","distanceM":0.18,"capacity":12,"lat":37.55825725,"lon":126.9758167,"kind":"공영"},
+        {"baseId":"123-2-000003:f728ee9fed1e52c7ccad","tsId":"05757-11291-00001-00-1","name":"마천동3","address":"서울특별시 송파구 마천로 301-1","distanceM":3.86,"capacity":47,"lat":37.4960533,"lon":127.149782,"kind":"공영"},
+        {"baseId":"122-2-000004:7d85aef6aded0dab2880","tsId":"06244-11291-00001-00-1","name":"역삼1동문화센터","address":"서울특별시 강남구 역삼로 7길 16","distanceM":3.61,"capacity":118,"lat":37.4953545,"lon":127.0332497,"kind":"공영"},
+        {"baseId":"122-2-000009:128045c73987239b1a4f","tsId":"06296-11291-00001-00-1","name":"논현로32길15","address":"서울특별시 강남구 논현로 32길15","distanceM":3.28,"capacity":16,"lat":37.48425157,"lon":127.0434027,"kind":"공영"},
+        {"baseId":"121-2-000010:6228c449ce4124472cae","tsId":"06542-11291-00001-00-1","name":"언구비","address":"서울특별시 서초구 강남대로83길 55","distanceM":1.55,"capacity":51,"lat":37.5047241,"lon":127.0209708,"kind":"공영"},
+        {"baseId":"121-2-000004:e781e969e59010b29023","tsId":"06576-11291-00001-00-1","name":"반포서래","address":"서울특별시 서초구 사평대로22길31","distanceM":4.67,"capacity":7,"lat":37.4981599,"lon":126.9978271,"kind":"공영"},
+        {"baseId":"114-2-000018:9ca94da6a59c6ce11e95","tsId":"07922-11191-00001-00-1","name":"신영시장","address":"서울특별시 양천구 신월동 114-16","distanceM":0.0,"capacity":23,"lat":37.533088,"lon":126.836284,"kind":"공영"},
+        {"baseId":"117-2-000009:c6554db2f7e6de8d4220","tsId":"08564-11291-00001-00-1","name":"시흥4동 효봉 주차장","address":"서울특별시 금천구 독산로50마길 6","distanceM":0.17,"capacity":69,"lat":37.46074109,"lon":126.9109725,"kind":"공영"}
+      ];
+      if (!env.PARKING_LIVE_KV) return report('not_configured', {}, 503);
+      let snapshot;
+      try { snapshot = await env.PARKING_LIVE_KV.get('ts-seoul-snapshot:staging', 'json'); }
+      catch { return report('kv_read_error', {}, 503); }
+      if (snapshot === null) return report('no_data');
+      const m = snapshot?.metadata, rows = snapshot?.rows;
+      if (!Array.isArray(rows) || rows.length < 1 || rows.length > 400 ||
+          m?.status !== 'ok' || m.source !== 'TS' || m.sidoCd !== '11' ||
+          m.format !== 'xml' || m.productionReady !== false ||
+          m.providerTotal !== rows.length || m.received !== rows.length ||
+          m.validUniqueRows !== rows.length || m.duplicateRows !== 0 ||
+          m.invalidRows !== 0 || m.sourceUpdatedAt !== null) {
+        return report('invalid_snapshot', {}, 503);
+      }
+      const now = Date.now(), start = Date.parse(m.startedAt), end = Date.parse(m.completedAt);
+      const received = Date.parse(m.receivedAt);
+      if (![start,end,received].every(Number.isFinite) || start > end ||
+          end > now + 60000 || received > now + 60000 || received < end - 60000) {
+        return report('invalid_timestamp', {}, 503);
+      }
+      const ts = new Map();
+      let oldest = end;
+      for (const r of rows) {
+        const t = Date.parse(r?.retrievedAt);
+        if (typeof r?.tsId !== 'string' || !/^[0-9A-Za-z-]{1,80}$/.test(r.tsId) ||
+            ts.has(r.tsId) || !Number.isSafeInteger(r.total) || r.total <= 0 ||
+            !Number.isSafeInteger(r.available) || r.available < 0 || r.available > r.total ||
+            r.sourceUpdatedAt !== null || !Number.isFinite(t) || t < start || t > end) {
+          return report('invalid_row', {}, 503);
+        }
+        ts.set(r.tsId, r);
+        oldest = Math.min(oldest, t);
+      }
+      const ageMs = Math.max(0, now - oldest);
+      const freshness = ageMs > 1800000 ? 'expired' : ageMs > 1200000 ? 'delayed' : 'recently_collected';
+      const timing = {freshness, ageSeconds: Math.floor(ageMs / 1000),
+        completedAt: m.completedAt, receivedAt: m.receivedAt};
+      let base;
+      try {
+        const manifestResponse = await env.ASSETS.fetch(new Request(u.origin + '/data/manifest.json'));
+        if (!manifestResponse.ok) throw new Error('manifest');
+        const manifest = await manifestResponse.json();
+        const shards = manifest.shards?.filter(s => s.region === '서울');
+        if (shards?.length !== 1 || typeof shards[0].file !== 'string' ||
+            !/^part-[0-9a-f]+\.json$/.test(shards[0].file)) throw new Error('shard');
+        const baseResponse = await env.ASSETS.fetch(new Request(u.origin + '/data/' + shards[0].file));
+        if (!baseResponse.ok) throw new Error('base');
+        base = await baseResponse.json();
+        if (!Array.isArray(base) || base.length !== shards[0].count) throw new Error('base_schema');
+      } catch { return report('base_read_error', timing, 503); }
+      const byId = new Map();
+      const duplicates = new Set();
+      for (const b of base) {
+        if (byId.has(b?.id)) duplicates.add(b.id);
+        byId.set(b?.id,b);
+      }
+      const sites = pilot.map(p => {
+        const b = byId.get(p.baseId), r = ts.get(p.tsId);
+        let state = 'matched';
+        if (!b || duplicates.has(p.baseId) || b.region !== '서울' || b.kind !== p.kind ||
+            b.name !== p.name || b.address !== p.address || b.capacity !== p.capacity ||
+            b.lat !== p.lat || b.lon !== p.lon) state = 'base_changed';
+        else if (!r) state = 'ts_missing';
+        else if (r.total !== p.capacity) state = 'capacity_changed';
+        return {name:p.name, state};
+      });
+      const matched = sites.filter(s => s.state === 'matched').length;
+      return report(matched === pilot.length ? 'ok' : 'review_required', {
+        ...timing, pilotCount: pilot.length, matchedCount: matched,
+        reviewCount: pilot.length - matched, snapshotRows: rows.length,
+        readyForReview: matched === pilot.length && freshness === 'recently_collected', sites
+      });
+    }
+
+
     // Fixed public sample only: no user-supplied URL or key, no production key, no raw rows returned.
     if (u.pathname === '/api/diagnostics/seoul') {
       const protocol = u.searchParams.get('protocol') || 'http';
