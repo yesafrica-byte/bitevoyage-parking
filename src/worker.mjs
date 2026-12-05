@@ -1,10 +1,10 @@
-// BiteVoyage Parking Navigator — Worker V1.0.4
+// BiteVoyage Parking Navigator — Worker V1.0.5
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
 const allowed = ['https://www.bitevoyage.com', 'https://bitevoyage.com'];
 const SEOUL_HOST = 'openapi.seoul.go.kr:8088';
-const VERSION = '1.0.4';
+const VERSION = '1.0.5';
 
 function json(data, status = 200, origin = '') {
   return new Response(JSON.stringify(data), { status, headers: {
@@ -77,6 +77,7 @@ async function seoul(env, mode) {
 
 
 // TS official guide 2026-10-01, v1.5. Fixed, bounded diagnostics only.
+const TS_TIMEOUT_MS = 25000;
 const TS_BASE = 'https://apis.data.go.kr/B553881/Parking_v1/';
 const TS_OPS = Object.freeze({
   facility: ['PrkSttusInfo_v1', 'PrkSttusInfo'],
@@ -110,10 +111,16 @@ async function tsDiagnostic(env, kind) {
   if (!key) throw new UpstreamError('missing_api_key');
   const url = new URL(TS_BASE + operation);
   for (const [k,v] of Object.entries({serviceKey:key,numOfRows:'5',pageNo:'1',format:'2',sidoCd:'11',sigunguCd:'11110'})) url.searchParams.set(k,v);
-  let res;
-  try { res = await fetch(url.toString(), {redirect:'manual',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}}); }
-  catch (e) { throw new UpstreamError(['TimeoutError','AbortError'].includes(e?.name)?'timeout':'network_or_tls_error'); }
-  const raw = await res.text();
+  let res, raw, stage = 'headers';
+  const signal = AbortSignal.timeout(TS_TIMEOUT_MS);
+  try {
+    res = await fetch(url.toString(), {redirect:'manual',signal,headers:{Accept:'application/json'}});
+    stage = 'body';
+    raw = await res.text();
+  } catch (e) {
+    const timeout = signal.aborted || ['TimeoutError','AbortError'].includes(e?.name);
+    throw new UpstreamError(timeout?'timeout':stage==='body'?'body_read_error':'network_or_tls_error',{stage});
+  }
   // Portal error envelopes can be XML even when JSON was requested. Never echo raw text.
   const xmlCode = raw.match(/<returnReasonCode>\s*(\d{1,2})\s*<\/returnReasonCode>/i)?.[1];
   if (xmlCode) throw new UpstreamError('provider_response_error',{providerCode:tsCode(xmlCode),httpStatus:res.status});
@@ -176,9 +183,12 @@ export default { async fetch(req, env, ctx) {
       const kind = u.searchParams.get('kind') || 'realtime';
       if (!Object.hasOwn(TS_OPS,kind)) return json({error:'kind'},400,origin);
       if (!env.TS_API_KEY) return json({status:'not_configured',code:'ts_key_missing'},200,origin);
-      const result = await cached(req,ctx,'ts-diagnostic-v104-'+kind,async()=>{
-        try { return await tsDiagnostic(env,kind); }
-        catch(e) { return {status:'upstream_error',protocol:'https',operation:TS_OPS[kind][0],...errorFields(e)}; }
+      const result = await cached(req,ctx,'ts-diagnostic-v105-'+kind,async()=>{
+        const started = Date.now();
+        let data;
+        try { data = await tsDiagnostic(env,kind); }
+        catch(e) { data = {status:'upstream_error',protocol:'https',operation:TS_OPS[kind][0],...errorFields(e)}; }
+        return {...data, workerVersion:VERSION, timeoutMs:TS_TIMEOUT_MS, elapsedMs:Date.now()-started, testedAt:new Date().toISOString()};
       },300);
       return json(result,result.status==='ok'?200:502,origin);
     }
