@@ -1,4 +1,4 @@
-// BiteVoyage Parking Navigator — Worker V1.1.0 r6
+// BiteVoyage Parking Navigator — Worker V1.1.0 r7 (review-only extension)
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
@@ -237,8 +237,9 @@ export default { async fetch(req, env, ctx) {
       });
     }
     // V1.1.0 r4: opt-in public pilot, shared fail-closed validation; r2/r3 unchanged.
-    if (u.pathname === '/api/diagnostics/ts-pilot' || u.pathname === '/api/preview/ts-pilot' || u.pathname === '/api/live/ts-pilot' || u.pathname === '/api/diagnostics/ts-mapping' || u.pathname === '/api/preview/ts-pilot-expanded' || u.pathname === '/api/live/ts-pilot-expanded') {
-      const mappingReview = u.pathname === '/api/diagnostics/ts-mapping';
+    if (u.pathname === '/api/diagnostics/ts-pilot' || u.pathname === '/api/preview/ts-pilot' || u.pathname === '/api/live/ts-pilot' || u.pathname === '/api/diagnostics/ts-mapping' || u.pathname === '/api/preview/ts-pilot-expanded' || u.pathname === '/api/live/ts-pilot-expanded' || u.pathname === '/api/diagnostics/ts-mapping-review-v3') {
+      const reviewV3 = u.pathname === '/api/diagnostics/ts-mapping-review-v3';
+      const mappingReview = u.pathname === '/api/diagnostics/ts-mapping' || reviewV3;
       const expanded = u.pathname.endsWith('/ts-pilot-expanded');
       const preview = u.pathname === '/api/preview/ts-pilot' || (expanded && u.pathname.startsWith('/api/preview/'));
       const publicPilot = u.pathname === '/api/live/ts-pilot' || (expanded && u.pathname.startsWith('/api/live/'));
@@ -270,7 +271,7 @@ export default { async fetch(req, env, ctx) {
       }
       const report = (status, extra = {}, http = 200) => json({
         status, workerVersion: VERSION, pilotRevision: revision,
-        ...(mappingReview ? {mappingRevision:'r5', reviewOnly:true, publicDisplay:false, facilityMatched:132, facilityMissing:105} : {}),
+        ...(mappingReview ? {mappingRevision:reviewV3 ? 'r7' : 'r5', reviewOnly:true, publicDisplay:false, facilityMatched:132, facilityMissing:105} : {}),
         mode: publicPilot ? 'pilot_public' : 'staging_only',
         ...(publicPilot ? {source:'TS', freshnessBasis:'retrievedAt', publicDisplay:false} : {}),
         ...(preview ? {previewOnly:true, source:'TS', sourceUpdatedAt:null} : {}),
@@ -299,6 +300,12 @@ export default { async fetch(req, env, ctx) {
         {"baseId":"118-2-000001:726d85bb45af75202f9c","name":"영등포본동제1 공영주차장","address":"서울특별시 영등포구 영신로10길 15","capacity":194,"kind":"공영","lat":37.514358,"lon":126.909151,"distanceM":0.0,"tsId":"07307-11291-00001-00-1"},
         {"baseId":"118-2-000009:1bbbad0f872a25c8b7db","name":"영등포본동제2공영주차장","address":"서울특별시 영등포구 신길로60길 34","capacity":61,"kind":"공영","lat":37.51332414,"lon":126.914068,"distanceM":0.0,"tsId":"07315-11291-00001-00-1"},
         {"baseId":"118-2-000012:0476400afcab83b4d411","name":"대림1동공영주차장","address":"서울특별시 영등포구 대림로22길 2","capacity":155,"kind":"공영","lat":37.49314271,"lon":126.901609,"distanceM":0.0,"tsId":"07429-11291-00001-00-1"}
+      );
+      // r7: reviewed address/name aliases; diagnostic only, never on live/preview routes.
+      if (reviewV3) pilot.push(
+        {"baseId":"118-2-000004:41cdf46b9330fe42be62","name":"당산1동 공영주차장","address":"서울특별시 영등포구 양산로 147","kind":"공영","lat":37.523768,"lon":126.9000061,"distanceM":0.0,"capacity":91,"tsId":"07258-11291-00001-00-1"},
+        {"baseId":"118-2-000026:ceaec301758dbb4a9c5d","name":"문래근린공원공영주차장","address":"서울특별시 영등포구 당산로1","kind":"공영","lat":37.51512033,"lon":126.8936472,"distanceM":0.0,"capacity":41,"tsId":"07296-11291-00001-00-1"},
+        {"baseId":"114-1-000012:56e3e0145c772671a26a","name":"부영그린","address":"서울특별시 양천구 목동 908-35","kind":"공영","lat":37.536811,"lon":126.881493,"distanceM":0.0,"capacity":17,"tsId":"07984-11191-00001-00-1"}
       );
       if (!env.PARKING_LIVE_KV) return report('not_configured', {}, 503);
       let snapshot;
