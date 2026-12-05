@@ -1,4 +1,4 @@
-// BiteVoyage Parking Navigator — Worker V1.1.0
+// BiteVoyage Parking Navigator — Worker V1.1.0 r3
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
@@ -187,8 +187,7 @@ export default { async fetch(req, env, ctx) {
       seoulLiveMode: liveMode(env)
     }, 200, origin);
 
-
-        // V1.1.0 r1: read-only staging diagnostics; never publish parking counts.
+    // V1.1.0 r1: read-only staging diagnostics; never publish parking counts.
     if (u.pathname === '/api/diagnostics/ts-kv') {
       const report = (status, extra = {}, http = 200) => json({
         status, workerVersion: VERSION, mode: 'staging_only',
@@ -237,13 +236,30 @@ export default { async fetch(req, env, ctx) {
         freshness, sourceUpdatedAt: null, displayAllowed: false
       });
     }
-
-
-        // V1.1.0 r2: fixed nine-site pilot, read-only shadow diagnostics.
-    // Never return availability, occupancy, or live payloads on this endpoint.
-    if (u.pathname === '/api/diagnostics/ts-pilot') {
+    // V1.1.0 r3: shared validation, diagnostics unchanged; authenticated preview only.
+    if (u.pathname === '/api/diagnostics/ts-pilot' || u.pathname === '/api/preview/ts-pilot') {
+      const preview = u.pathname === '/api/preview/ts-pilot';
+      if (preview) {
+        const secret = env.PARKING_PILOT_PREVIEW_TOKEN;
+        if (typeof secret !== 'string' || !/^[A-Za-z0-9_-]{48,128}$/.test(secret)) {
+          return json({status:'preview_disabled', displayAllowed:false}, 404, origin);
+        }
+        const auth = req.headers.get('Authorization') || '';
+        const supplied = /^Bearer ([A-Za-z0-9_-]{48,128})$/.exec(auth)?.[1];
+        if (!supplied) return json({status:'unauthorized', displayAllowed:false}, 401, origin);
+        const enc = new TextEncoder();
+        const a = await crypto.subtle.digest('SHA-256', enc.encode(secret));
+        const b = await crypto.subtle.digest('SHA-256', enc.encode(supplied));
+        // Workers provides timingSafeEqual; Web Crypto digest fallback supports local tests.
+        let same;
+        if (typeof crypto.subtle.timingSafeEqual === 'function') same = crypto.subtle.timingSafeEqual(a,b);
+        else { let diff=0; const x=new Uint8Array(a), y=new Uint8Array(b);
+          for (let i=0;i<x.length;i++) diff |= x[i]^y[i]; same=diff===0; }
+        if (!same) return json({status:'unauthorized', displayAllowed:false}, 401, origin);
+      }
       const report = (status, extra = {}, http = 200) => json({
-        status, workerVersion: VERSION, pilotRevision: 'r2', mode: 'staging_only',
+        status, workerVersion: VERSION, pilotRevision: preview ? 'r3' : 'r2', mode: 'staging_only',
+        ...(preview ? {previewOnly:true, source:'TS', sourceUpdatedAt:null} : {}),
         productionReady: false, displayAllowed: false, sourceUpdatedAt: null,
         ...extra
       }, http, origin);
@@ -325,14 +341,29 @@ export default { async fetch(req, env, ctx) {
         return {name:p.name, state};
       });
       const matched = sites.filter(s => s.state === 'matched').length;
+      if (preview) {
+        // Fail closed on any mismatch or old data. Never promote staging to production.
+        const finalAgeMs = Math.max(0, Date.now() - oldest);
+        const finalFreshness = finalAgeMs > 1800000 ? 'expired' : finalAgeMs > 1200000 ? 'delayed' : 'recently_collected';
+        const info = {...timing, freshness:finalFreshness, ageSeconds:Math.floor(finalAgeMs/1000),
+          pilotCount:pilot.length, matchedCount:matched, reviewCount:pilot.length-matched, snapshotRows:rows.length};
+        if (matched !== pilot.length) return report('review_required', info, 409);
+        if (finalFreshness !== 'recently_collected') return report('stale_data', info, 503);
+        const values = pilot.map(p => {
+          const r = ts.get(p.tsId), ratio = r.available / r.total;
+          return {baseId:p.baseId, name:p.name, total:r.total, available:r.available,
+            occupancyPercent:Math.round((1-ratio)*100),
+            availabilityState:r.available===0 ? 'full' : ratio<=0.2 ? 'busy' : ratio<=0.5 ? 'moderate' : 'available',
+            retrievedAt:r.retrievedAt, sourceUpdatedAt:null};
+        });
+        return report('ok', {...info, readyForReview:true, sites:values});
+      }
       return report(matched === pilot.length ? 'ok' : 'review_required', {
         ...timing, pilotCount: pilot.length, matchedCount: matched,
         reviewCount: pilot.length - matched, snapshotRows: rows.length,
         readyForReview: matched === pilot.length && freshness === 'recently_collected', sites
       });
     }
-
-
     // Fixed public sample only: no user-supplied URL or key, no production key, no raw rows returned.
     if (u.pathname === '/api/diagnostics/seoul') {
       const protocol = u.searchParams.get('protocol') || 'http';
