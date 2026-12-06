@@ -1,0 +1,8 @@
+@import url('./style-v134.css?v=134');
+#bv-parking-play .bp-quality-note{margin:8px 0;padding:9px 12px;border:1px solid #d5c6a9;border-radius:12px;background:#fff9ed;color:#604521;font-size:.88rem;line-height:1.55;overflow-wrap:anywhere}
+#bv-parking-play .bp-quality-line{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#bv-parking-play .bp-quality-tag{display:inline-flex;align-items:center;max-width:100%;padding:5px 9px;border-radius:999px;background:#eef3f8;color:#34475c;font-size:.79rem;line-height:1.4;overflow-wrap:anywhere}
+#bv-parking-play .bp-quality-tag.bp-quality-warn{background:#fff0d6;color:#805015}
+#bv-parking-play .bp-quality-tag.bp-quality-free{background:#e2f4e9;color:#175e37}
+#bv-parking-play .bp-quality-option{display:flex;align-items:flex-start;gap:8px;font-size:.88rem;line-height:1.5;margin:8px 0;color:inherit}
+#bv-parking-play .bp-quality-option input{flex:0 0 auto;margin-top:3px}
