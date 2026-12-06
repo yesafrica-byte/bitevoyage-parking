@@ -1,4 +1,4 @@
-// BiteVoyage Parking Navigator — Worker V1.1.0 r8 (Seoul staging diagnostic, offline candidate)
+// BiteVoyage Parking Navigator — Worker V1.1.0 r9 (controlled Seoul staging publication)
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
@@ -167,7 +167,7 @@ function errorFields(e) {
 // r8: Seoul stage review only; never returns occupancy or writes to KV.
 const SEOUL_STAGE_MAP = [{"providerId":"171721","baseId":"100-2-000006:03b58a29be85c8233374","name":"세종로","baseAddress":"서울특별시 종로구 세종로 80-1(지하)","capacity":1260,"type":"노외","lat":37.573403,"lon":126.9759604},{"providerId":"171900","baseId":"101-2-000005:f49558b9b98f6d0c3205","name":"훈련원공원","baseAddress":"서울특별시 중구 을지로5가 40-3","capacity":873,"type":"노외","lat":37.56692913,"lon":127.0043893},{"providerId":"172935","baseId":"114-2-000001:2bb4a453dff42d873502","name":"웃우물","baseAddress":"서울특별시 양천구 신정동 943-25","capacity":79,"type":"노외","lat":37.52379115,"lon":126.8514218},{"providerId":"172937","baseId":"114-2-000002:79adb29f18c583e2e3d6","name":"목동체비지","baseAddress":"서울특별시 양천구 목동 908-26","capacity":55,"type":"노외","lat":37.536794,"lon":126.880647},{"providerId":"172970","baseId":"115-2-000007:eb139279807b60810733","name":"방화역(서)","baseAddress":"서울특별시 강서구 방화동 829-1","capacity":69,"type":"노외","lat":37.577574,"lon":126.812175},{"providerId":"173005","baseId":"115-2-000004:28071181a1ac27ad60e4","name":"가양3동","baseAddress":"서울특별시 강서구 가양동 1488-12","capacity":56,"type":"노외","lat":37.560338,"lon":126.859775},{"providerId":"173047","baseId":"115-2-000009:5539c84f55f634ae7b46","name":"가양역","baseAddress":"서울특별시 강서구 가양동 1480-10","capacity":79,"type":"노외","lat":37.56333,"lon":126.853082},{"providerId":"173452","baseId":"121-2-000001:746c6c455d0c76f3135d","name":"사당노외","baseAddress":"서울특별시 서초구 방배동 507-1","capacity":183,"type":"노외","lat":37.4752427,"lon":126.9839861},{"providerId":"173646","baseId":"123-2-000003:d60c92497dd0a79804a7","name":"신천유수지","baseAddress":"서울특별시 송파구 신천동 14","capacity":192,"type":"노외","lat":37.522315,"lon":127.102903},{"providerId":"173831","baseId":"109-2-000003:c8efebafd79693c97406","name":"도봉산","baseAddress":"서울특별시 도봉구 도봉동 282-26","capacity":142,"type":"노외","lat":37.68749583,"lon":127.0405739},{"providerId":"173867","baseId":"124-2-000001:eb009ebdc86b232c7175","name":"천호역","baseAddress":"서울특별시 강동구 천호동 455","capacity":1431,"type":"노외","lat":37.53850411,"lon":127.125129},{"providerId":"1037932","baseId":"116-2-000001:62ae0304c7b585c4c723","name":"구로디지털단지역","baseAddress":"서울특별시 구로구 구로동 810-3","capacity":91,"type":"노외","lat":37.48531492,"lon":126.9014944},{"providerId":"1167546","baseId":"117-1-000002:d7330129a7e563d41c13","name":"독산동 금천교","baseAddress":"서울특별시 금천구 독산동 1081-4","capacity":21,"type":"노상","lat":37.46681389,"lon":126.8894033},{"providerId":"1208601","baseId":"100-1-000029:cf430afd892a814942b0","name":"청계2(북2)","baseAddress":"서울특별시 종로구 관수동 91-4","capacity":9,"type":"노상","lat":37.56843336,"lon":126.9911997},{"providerId":"1234305","baseId":"116-1-000002:2447b8992f3da9fd0e57","name":"가마산고가밑","baseAddress":"서울특별시 구로구 구로동 414-13","capacity":18,"type":"노상","lat":37.49266454,"lon":126.8824865},{"providerId":"1247636","baseId":"105-2-000002:2cb665b86d71f48e7e15","name":"신설동","baseAddress":"서울특별시 동대문구 신설동 114-29","capacity":79,"type":"노외","lat":37.57267066,"lon":127.0241924},{"providerId":"1277144","baseId":"118-2-000001:88e39a1c2f8f58a6b9f1","name":"영등포구청역","baseAddress":"서울특별시 영등포구 당산동3가 370-3","capacity":137,"type":"노외","lat":37.524327,"lon":126.8955585},{"providerId":"1277145","baseId":"123-2-000001:4a9a2067384ffd9abef6","name":"잠실역","baseAddress":"서울특별시 송파구 신천동 27(지하)","capacity":357,"type":"노외","lat":37.514277,"lon":127.103294},{"providerId":"1277146","baseId":"105-2-000001:e70bdde5bcf20ed1cc76","name":"장안2동","baseAddress":"서울특별시 동대문구 장안동 286-9","capacity":80,"type":"노외","lat":37.57826388,"lon":127.0706008},{"providerId":"1277160","baseId":"118-2-000004:ce5423d003b5025ad7f0","name":"당산노외","baseAddress":"서울특별시 영등포구 당산동3가 2-1","capacity":236,"type":"노외","lat":37.526251,"lon":126.899559},{"providerId":"1366590","baseId":"120-2-000001:249d6e20683ac0102285","name":"신대방역","baseAddress":"서울특별시 관악구 신림동 498","capacity":60,"type":"노외","lat":37.48829247,"lon":126.914523},{"providerId":"1366903","baseId":"110-2-000002:0ebbaa4417578c7fbd11","name":"석계역","baseAddress":"서울특별시 노원구 월계동 50-9","capacity":70,"type":"노외","lat":37.61581538,"lon":127.0610792},{"providerId":"1367564","baseId":"118-1-000008:86748a8b7ef1888b0b3b","name":"해군본부앞","baseAddress":"서울특별시 영등포구 신길동 812","capacity":20,"type":"노상","lat":37.504395,"lon":126.921133},{"providerId":"1367792","baseId":"118-1-000001:4d755a902e39d26655a7","name":"당산고가밑","baseAddress":"서울특별시 영등포구 당산동5가 9-15","capacity":23,"type":"노상","lat":37.53258726,"lon":126.90071},{"providerId":"1372873","baseId":"109-2-000002:280f9f1a50e042069367","name":"도봉산역","baseAddress":"서울특별시 도봉구 도봉동 288-19","capacity":358,"type":"노외","lat":37.689721,"lon":127.0449195},{"providerId":"1386536","baseId":"100-2-000007:f2d9cf5bf7e647054f0f","name":"서울글로벌센터","baseAddress":"서울특별시 종로구 서린동 63","capacity":44,"type":"노외","lat":37.569834,"lon":126.9814806},{"providerId":"1437917","baseId":"118-2-000003:c2fa61e907e7992e8501","name":"영남","baseAddress":"서울특별시 영등포구 영등포동4가 123","capacity":570,"type":"노외","lat":37.519471,"lon":126.9025865},{"providerId":"1451938","baseId":"100-1-000012:51b3b0eee3d6bfabe293","name":"청계1(북)","baseAddress":"서울특별시 종로구 관철동 13-14","capacity":12,"type":"노상","lat":37.56900318,"lon":126.9875127},{"providerId":"1452024","baseId":"100-1-000026:edbc06f43c750db1a8b1","name":"청계5(동호로_북)","baseAddress":"서울특별시 종로구 종로5가 458-2","capacity":6,"type":"노상","lat":37.56967102,"lon":127.002583},{"providerId":"1452721","baseId":"100-1-000028:2bc383d1a3f1e9697c72","name":"청계2(북1)","baseAddress":"서울특별시 종로구 관수동 91-4","capacity":12,"type":"노상","lat":37.56843336,"lon":126.9911997},{"providerId":"1499707","baseId":"116-1-000001:34af4f704c3abde5de07","name":"대림역2","baseAddress":"서울특별시 구로구 구로동 73-9","capacity":31,"type":"노상","lat":37.49497371,"lon":126.8938632},{"providerId":"1545252","baseId":"118-1-000003:a62d49920f258fb48adc","name":"문래1동","baseAddress":"서울특별시 영등포구 문래동3가 54-12","capacity":11,"type":"노상","lat":37.51340449,"lon":126.8973225},{"providerId":"1562029","baseId":"118-1-000002:75da671a5fb57c11b1cb","name":"대림역","baseAddress":"서울특별시 영등포구 대림동 808-24","capacity":18,"type":"노상","lat":37.4927353,"lon":126.8955124},{"providerId":"1576126","baseId":"111-1-000002:8068ea966c739bcd837c","name":"진흥로","baseAddress":"서울특별시 은평구 역촌동 41-8","capacity":14,"type":"노상","lat":37.60176568,"lon":126.9206117},{"providerId":"1576514","baseId":"108-1-000001:8265cb1ca7fffc126b2b","name":"도봉로 15길","baseAddress":"서울특별시 강북구 미아동 458-7","capacity":16,"type":"노상","lat":37.61674547,"lon":127.0282393},{"providerId":"1576530","baseId":"118-1-000004:983c61fe3263c3a15cef","name":"원효대교 남단","baseAddress":"서울특별시 영등포구 여의도동 5","capacity":13,"type":"노상","lat":37.52063683,"lon":126.9344042},{"providerId":"1576703","baseId":"115-2-000003:98bce8d806e25a2b4185","name":"가양라이품","baseAddress":"서울특별시 강서구 가양동 1457-1","capacity":38,"type":"노외","lat":37.57170967,"lon":126.841653},{"providerId":"1583447","baseId":"105-1-000022:5eac8cebde063bb6fc19","name":"청계8(북)","baseAddress":"서울특별시 동대문구 신설동 109-2","capacity":38,"type":"노상","lat":37.57142462,"lon":127.0251495},{"providerId":"1588341","baseId":"114-2-000003:d9b4f8083e481b59bbeb","name":"신월4동","baseAddress":"서울특별시 양천구 신월동 411-1","capacity":46,"type":"노외","lat":37.52569689,"lon":126.8380819}];
 async function seoulStageReview(env,u,now=Date.now()) {
-  const base={revision:'r8',mode:'staging_review_only',candidateCount:SEOUL_STAGE_MAP.length,productionReady:false,productionWrite:false,displayAllowed:false};
+  const base={revision:'r9',mode:'staging_review_only',candidateCount:SEOUL_STAGE_MAP.length,productionReady:false,productionWrite:false,displayAllowed:false};
   const out=(status,extra={},http=200)=>({body:{...base,status,...extra},http});
   if(typeof env.SEOUL_STAGE_KV?.get!=='function')return out('not_configured',{},503);
   let snapshot;try{snapshot=await env.SEOUL_STAGE_KV.get('seoul-parking-snapshot:staging','json');}catch{return out('kv_read_error',{},503);}
@@ -185,7 +185,9 @@ async function seoulStageReview(env,u,now=Date.now()) {
   const info={providerTotal:122,received:122,baseMatchedCount:matched,eligibleCandidateCount:rows.length,freshCandidateCount:fresh,staleCandidateCount:stale,retrievedAt:m.retrievedAt,sourceMode:m.mode};
   if(matched!==39)return out('base_changed',info,409);
   if(!fresh)return out('stale_data',info,503);
-  return out('ok',{...info,readyForReview:true});
+  const live={};
+  for(const r of rows){const t=Date.parse(r.sourceUpdatedAt);if(now-t>=1200000||now-at>=1200000)continue;const c=map.get(r.seoulId);live[c.baseId]={provider:'서울 열린데이터광장',providerId:r.seoulId,capacity:r.total,available:r.available,observedAt:r.sourceUpdatedAt};}
+  return {...out('ok',{...info,readyForReview:true}),live};
 }
 
 export default { async fetch(req, env, ctx) {
@@ -209,7 +211,7 @@ export default { async fetch(req, env, ctx) {
     if (u.pathname === '/api/health') return json({
       version: VERSION, seoulConfigured: !!env.SEOUL_API_KEY,
       placesConfigured: !!env.KAKAO_REST_KEY, tsConfigured: !!env.TS_API_KEY, ts: 'diagnostics_only',
-      seoulLiveMode: liveMode(env)
+      seoulLiveMode: env.SEOUL_STAGE_PUBLIC==='enabled'?'staging_kv':'disabled', seoulStagePublic: env.SEOUL_STAGE_PUBLIC==='enabled', revision:'r9'
     }, 200, origin);
 
     // V1.1.0 r1: read-only staging diagnostics; never publish parking counts.
@@ -471,20 +473,11 @@ export default { async fetch(req, env, ctx) {
     }
 
     if (u.pathname === '/api/live/seoul') {
-      if (!env.SEOUL_API_KEY) return json({ status: 'not_configured', live: {} }, 200, origin);
-      const mode = liveMode(env);
-      // Explicit operator opt-in only after provider terms and transport risk are reviewed.
-      if (mode === 'disabled') return json({ status: 'not_configured', code: 'seoul_live_disabled', live: {} }, 200, origin);
-      const rows = await cached(req, ctx, 'seoul-live-v102-' + mode, () => seoul(env, mode), 60);
-      const m = await (await env.ASSETS.fetch(new Request(u.origin + '/data/manifest.json'))).json();
-      const shard = m.shards.find(s => s.region === '서울');
-      if (!shard) return json({ status: 'no_base_data', live: {} }, 200, origin);
-      const ps = await (await env.ASSETS.fetch(new Request(u.origin + '/data/' + shard.file))).json();
-      let cross = {};
-      try { cross = await (await env.ASSETS.fetch(new Request(u.origin + '/data/seoul-crosswalk.json'))).json(); } catch {}
-      const live = joinSeoul(ps, rows, cross);
-      return json({ status: 'ok', live, retrievedAt: new Date().toISOString(),
-        providerRows: rows.length, matchedCount: Object.keys(live).length }, 200, origin);
+      if(env.SEOUL_STAGE_PUBLIC!=='enabled') return json({status:'not_configured',code:'seoul_stage_public_disabled',live:{},revision:'r9',displayAllowed:false},200,origin);
+      // Only validated staging snapshots; no direct provider calls or writes.
+      const checked=await seoulStageReview(env,u);
+      if(checked.body.status!=='ok') return json({status:checked.body.status,live:{},revision:'r9',displayAllowed:false},200,origin);
+      return json({status:'ok',revision:'r9',mode:'staging_kv',source:'Seoul',live:checked.live,retrievedAt:checked.body.retrievedAt,providerRows:checked.body.received,matchedCount:Object.keys(checked.live).length,displayAllowed:true,productionWrite:false},200,origin);
     }
     return json({ error: 'not found' }, 404, origin);
   } catch (e) {
