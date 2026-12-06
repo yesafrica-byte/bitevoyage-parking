@@ -266,7 +266,7 @@ export default { async fetch(req, env, ctx) {
     if (u.pathname === '/api/health') return json({
       version: VERSION, seoulConfigured: !!env.SEOUL_API_KEY,
       placesConfigured: !!env.KAKAO_REST_KEY, tsConfigured: !!env.TS_API_KEY, ts: 'diagnostics_only',
-      seoulLiveMode: env.SEOUL_STAGE_PUBLIC==='enabled'?'staging_kv':'disabled', seoulStagePublic: env.SEOUL_STAGE_PUBLIC==='enabled', revision:'r12', seoulBatch2Mode:'review_only', seoulExpandedMode: env.SEOUL_STAGE_PUBLIC==='enabled'&&env.SEOUL_EXPANDED_PUBLIC==='enabled'?'expanded_kv':'review_only'
+      seoulLiveMode: env.SEOUL_STAGE_PUBLIC==='enabled'?'staging_kv':'disabled', seoulStagePublic: env.SEOUL_STAGE_PUBLIC==='enabled', revision:'r13', seoulBatch2Mode: env.SEOUL_STAGE_PUBLIC==='enabled'&&env.SEOUL_EXPANDED_PUBLIC==='enabled'&&env.SEOUL_BATCH2_PUBLIC==='enabled'?'batch2_kv':'review_only', seoulExpandedMode: env.SEOUL_STAGE_PUBLIC==='enabled'&&env.SEOUL_EXPANDED_PUBLIC==='enabled'?'expanded_kv':'review_only'
     }, 200, origin);
 
     // V1.1.0 r1: read-only staging diagnostics; never publish parking counts.
@@ -527,6 +527,15 @@ export default { async fetch(req, env, ctx) {
       })).filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lon)) }, 200, origin);
     }
 
+    // r13: opt-in 65-site endpoint; require fresh coverage of all prior 55 sites.
+    if (u.pathname === '/api/live/seoul-batch2') {
+      const off=(status)=>json({status,revision:'r13',live:{},displayAllowed:false,productionWrite:false},200,origin);
+      if(env.SEOUL_STAGE_PUBLIC!=='enabled'||env.SEOUL_EXPANDED_PUBLIC!=='enabled'||env.SEOUL_BATCH2_PUBLIC!=='enabled') return off('not_configured');
+      const checked=await seoulBatch2Review(env,u);
+      if(checked.body.status!=='ok') return off(checked.body.status);
+      if(!SEOUL_EXPANDED_MAP.every(c=>Object.hasOwn(checked.live,c.baseId)))return off('prior_coverage_incomplete');
+      return json({status:'ok',revision:'r13',mode:'batch2_kv',source:'Seoul',live:checked.live,retrievedAt:checked.body.retrievedAt,providerRows:checked.body.received,matchedCount:Object.keys(checked.live).length,displayAllowed:true,productionWrite:false},200,origin);
+    }
     // r11: opt-in 55-site endpoint, legacy r9 public contract is unchanged.
     if (u.pathname === '/api/live/seoul-expanded') {
       const off=(status)=>json({status,revision:'r11',live:{},displayAllowed:false,productionWrite:false},200,origin);
