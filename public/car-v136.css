@@ -1,0 +1,51 @@
+/* Add-on stylesheet, scoped to the car module. V135 search CSS is untouched. */
+#bv-parking-play .bpc-shell{--bpc-blue:#195c91;--bpc-ink:#15354e;--bpc-border:#c9dcea;--bpc-soft:#f1f7fc;box-sizing:border-box;overflow-wrap:anywhere;scroll-margin-top:100px;border:1px solid var(--bpc-border);border-radius:20px;padding:clamp(14px,3vw,26px);background:#fff;color:var(--bpc-ink);box-shadow:0 6px 20px #163c5610;line-height:1.55}
+#bv-parking-play .bpc-shell *,#bv-parking-play .bpc-shortcut{box-sizing:border-box}
+#bv-parking-play .bpc-shell [hidden]{display:none!important}
+#bv-parking-play .bpc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+#bv-parking-play .bpc-head h2{margin:4px 0!important;font-size:clamp(1.35rem,3vw,1.9rem);color:#195c91;line-height:1.25}
+#bv-parking-play .bpc-head p{margin:5px 0;color:#435d70;font-size:.92rem}
+#bv-parking-play .bpc-eyebrow{font-size:.72rem;font-weight:800;letter-spacing:.07em;color:#526e83}
+#bv-parking-play .bpc-symbol{display:grid;place-items:center;flex:0 0 46px;height:46px;border-radius:14px;background:#195c91;color:#fff;font-size:1.65rem;font-weight:900;box-shadow:0 3px 0 #103b60}
+#bv-parking-play .bpc-status{padding:10px 12px;border-radius:12px;background:#eef5fc;border:1px solid #d6e5f1;color:#204e72;font-weight:700;font-size:.88rem;margin:0 0 14px}
+#bv-parking-play .bpc-status[data-kind=good]{background:#e8f5ed;color:#205d3b;border-color:#c5e1d0}
+#bv-parking-play .bpc-status[data-kind=warn]{background:#fff3dc;color:#73460d;border-color:#eed6a6}
+#bv-parking-play .bpc-saved,#bv-parking-play .bpc-editor{padding:clamp(12px,2.4vw,18px);border:1px solid var(--bpc-border);border-radius:15px;margin-top:12px;background:#fff;min-width:0}
+#bv-parking-play .bpc-editor{background:#f8fbfd}
+#bv-parking-play .bpc-shell h3{margin:0 0 8px!important;color:#163f61;font-size:1.06rem;font-weight:800}
+#bv-parking-play .bpc-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#bv-parking-play .bpc-metrics>div{background:var(--bpc-soft);border-radius:12px;padding:12px 10px;display:grid;gap:4px;min-width:0}
+#bv-parking-play .bpc-metrics span{font-size:.8rem;color:#486074}
+#bv-parking-play .bpc-metrics strong{font-size:clamp(1.06rem,3vw,1.55rem);color:#154c78;font-variant-numeric:tabular-nums;line-height:1.25}
+#bv-parking-play .bpc-shell p{margin:8px 0;line-height:1.55}
+#bv-parking-play .bpc-time,#bv-parking-play .bpc-help,#bv-parking-play .bpc-shell small,#bv-parking-play [data-car=fix]{color:#496175;font-size:.83rem}
+#bv-parking-play .bpc-note-view{white-space:pre-wrap;padding:10px 12px;border-left:3px solid #bd9141;background:#fff8e9;border-radius:8px;margin:10px 0;color:#493b25;font-weight:650}
+#bv-parking-play .bpc-photo{display:block;width:100%;max-height:300px;object-fit:contain;background:#edf2f6;border-radius:12px;margin:10px auto}
+#bv-parking-play .bpc-preview{max-height:190px}
+#bv-parking-play .bpc-find{border-top:1px solid var(--bpc-border);padding-top:14px;margin-top:14px}
+#bv-parking-play .bpc-distance{margin:12px 0;background:#edf5fc;border-radius:12px;padding:12px;display:grid;gap:4px}
+#bv-parking-play .bpc-distance strong{font-size:1.5rem;color:#195c91}
+#bv-parking-play .bpc-distance span{font-size:.83rem;color:#435d70}
+#bv-parking-play .bpc-shell label:not(.bpc-file){display:block;font-weight:700;font-size:.9rem;margin:9px 0 5px}
+#bv-parking-play .bpc-shell textarea{display:block;width:100%;max-width:100%;border:1px solid #a9c5d8;border-radius:12px;background:#fff;color:#17364e;padding:12px;font:inherit;font-size:16px;resize:vertical;min-height:70px}
+#bv-parking-play .bpc-btn{font-family:inherit;font-size:.88rem;line-height:1.35;font-weight:750;border:1px solid #b1c9db;border-radius:999px;min-height:46px;padding:11px 15px;display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;word-break:keep-all;cursor:pointer;text-decoration:none!important;background:#fff;color:#195c91;box-shadow:0 2px 0 #c0d0dc;margin:0;max-width:100%;transition:transform .12s,background .12s}
+#bv-parking-play .bpc-btn:active{transform:translateY(2px);box-shadow:none}
+#bv-parking-play .bpc-btn:focus-visible,#bv-parking-play .bpc-shell textarea:focus-visible,#bv-parking-play .bpc-file:focus-within{outline:3px solid #dc9a35;outline-offset:3px}
+#bv-parking-play .bpc-btn:disabled,#bv-parking-play .bpc-shell[aria-busy=true] .bpc-file{opacity:.55;cursor:wait}
+#bv-parking-play .bpc-main{width:100%;background:linear-gradient(180deg,#287bb2,#195c91);color:#fff!important;border-color:#195c91;box-shadow:0 3px 0 #103f66}
+#bv-parking-play .bpc-outline{background:#fff;color:#195c91!important}
+#bv-parking-play .bpc-danger{margin:12px 0 0 auto;color:#a23030;background:#fff5f5;border-color:#e4b7b7;box-shadow:none;font-size:.82rem;min-height:44px}
+#bv-parking-play .bpc-photo-actions,#bv-parking-play .bpc-maps,#bv-parking-play .bpc-save{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;min-width:0}
+#bv-parking-play .bpc-save{grid-template-columns:1fr}
+#bv-parking-play .bpc-google{color:#174c89!important;background:#f1f7ff}
+#bv-parking-play .bpc-kakao{color:#392e07!important;background:#fff0a6;border-color:#d8b64e}
+#bv-parking-play .bpc-naver{color:#146342!important;background:#e8f8ee;border-color:#b0d7be}
+#bv-parking-play .bpc-file{position:relative;overflow:hidden}
+#bv-parking-play .bpc-file input{position:absolute;width:100%;height:100%;opacity:0;inset:0;cursor:pointer;margin:0;padding:0}
+#bv-parking-play .bpc-shortcut{display:inline-flex!important;margin:10px 4px 0!important;background:#fff8e7;color:#61460e!important;border-color:#e5c57e;vertical-align:middle;box-shadow:0 2px 0 #b89a5c}
+#bv-parking-play .bpc-details{margin-top:14px;color:#496175;font-size:.82rem}
+#bv-parking-play .bpc-details summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}
+@media (min-width:760px){#bv-parking-play .bpc-save{grid-template-columns:repeat(2,minmax(0,1fr))}#bv-parking-play .bpc-photo-actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:360px){#bv-parking-play .bpc-maps{grid-template-columns:1fr}#bv-parking-play .bpc-shell{padding:12px}#bv-parking-play .bpc-btn{padding:9px 10px}}
+@media(prefers-reduced-motion:reduce){#bv-parking-play .bpc-btn{transition:none!important}}
+#bv-parking-play .bpc-new-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
