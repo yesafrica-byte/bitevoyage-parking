@@ -1,4 +1,4 @@
-// BiteVoyage Parking Navigator — Worker V1.1.0 r10 (isolated expanded review)
+// BiteVoyage Parking Navigator — Worker V1.1.0 r11 (gated expanded public API)
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
@@ -239,7 +239,7 @@ export default { async fetch(req, env, ctx) {
     if (u.pathname === '/api/health') return json({
       version: VERSION, seoulConfigured: !!env.SEOUL_API_KEY,
       placesConfigured: !!env.KAKAO_REST_KEY, tsConfigured: !!env.TS_API_KEY, ts: 'diagnostics_only',
-      seoulLiveMode: env.SEOUL_STAGE_PUBLIC==='enabled'?'staging_kv':'disabled', seoulStagePublic: env.SEOUL_STAGE_PUBLIC==='enabled', revision:'r10', seoulExpandedMode:'review_only'
+      seoulLiveMode: env.SEOUL_STAGE_PUBLIC==='enabled'?'staging_kv':'disabled', seoulStagePublic: env.SEOUL_STAGE_PUBLIC==='enabled', revision:'r11', seoulExpandedMode: env.SEOUL_STAGE_PUBLIC==='enabled'&&env.SEOUL_EXPANDED_PUBLIC==='enabled'?'expanded_kv':'review_only'
     }, 200, origin);
 
     // V1.1.0 r1: read-only staging diagnostics; never publish parking counts.
@@ -500,6 +500,16 @@ export default { async fetch(req, env, ctx) {
       })).filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lon)) }, 200, origin);
     }
 
+    // r11: opt-in 55-site endpoint, legacy r9 public contract is unchanged.
+    if (u.pathname === '/api/live/seoul-expanded') {
+      const off=(status)=>json({status,revision:'r11',live:{},displayAllowed:false,productionWrite:false},200,origin);
+      if(env.SEOUL_STAGE_PUBLIC!=='enabled'||env.SEOUL_EXPANDED_PUBLIC!=='enabled') return off('not_configured');
+      const checked=await seoulExpandedReview(env,u);
+      if(checked.body.status!=='ok') return off(checked.body.status);
+      // Do not replace the legacy feed with an expanded feed that lost a legacy site.
+      if(!SEOUL_STAGE_MAP.every(c=>Object.hasOwn(checked.live,c.baseId)))return off('legacy_coverage_incomplete');
+      return json({status:'ok',revision:'r11',mode:'expanded_kv',source:'Seoul',live:checked.live,retrievedAt:checked.body.retrievedAt,providerRows:checked.body.received,matchedCount:Object.keys(checked.live).length,displayAllowed:true,productionWrite:false},200,origin);
+    }
     if (u.pathname === '/api/live/seoul') {
       if(env.SEOUL_STAGE_PUBLIC!=='enabled') return json({status:'not_configured',code:'seoul_stage_public_disabled',live:{},revision:'r9',displayAllowed:false},200,origin);
       // Only validated staging snapshots; no direct provider calls or writes.
