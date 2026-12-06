@@ -1,4 +1,4 @@
-// BiteVoyage Parking Navigator — Worker V1.1.0 r11 (gated expanded public API)
+// BiteVoyage Parking Navigator — Worker V1.1.0 r12 (isolated 65-site review)
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
@@ -216,6 +216,32 @@ async function seoulExpandedReview(env,u,now=Date.now()) {
   return {...out('ok',{...info,readyForReview:true}),live};
 }
 
+// r12: isolated 65-site review. Existing 39/55 public routes are unchanged.
+const SEOUL_BATCH2_MAP = [...SEOUL_EXPANDED_MAP,...[{"providerId":"173424","baseId":"122-2-000004:426e49b8c0e8ae6818b1","name":"일원역","baseAddress":"서울특별시 강남구 일원본동 716-2","capacity":67,"baseCapacity":67,"type":"노외","lat":37.484686,"lon":127.08409},{"providerId":"173840","baseId":"124-2-000003:6b45ff0c20ed02864155","name":"볕우물","baseAddress":"서울특별시 강동구 암사1동 473-3","capacity":96,"baseCapacity":96,"type":"노외","lat":37.552364,"lon":127.135091},{"providerId":"1367120","baseId":"116-2-000002:199345fdfc3f98714207","name":"동구로","baseAddress":"서울특별시 구로구 구로4동 94-1","capacity":70,"baseCapacity":70,"type":"노외","lat":37.49157,"lon":126.8917},{"providerId":"1583862","baseId":"119-2-000003:b864aac7b001b148312d","name":"보라매상업","baseAddress":"서울특별시 동작구 신대방동 431-3","capacity":61,"baseCapacity":64,"type":"노외","lat":37.49044046,"lon":126.9229741},{"providerId":"1475224","baseId":"123-1-000001:30ddba77a93eec1eb6a5","name":"성내역(잠실나루역)","baseAddress":"서울특별시 송파구 신천동 11-1(잠실나루역 교차로부근)","capacity":27,"baseCapacity":28,"type":"노상","lat":37.517102,"lon":127.104999},{"providerId":"1563914","baseId":"118-1-000006:6974191f5d1d3e7ca965","name":"여의서로","baseAddress":"서울특별시 영등포구 여의도동 8-1","capacity":82,"baseCapacity":84,"type":"노상","lat":37.52866136,"lon":126.9301289},{"providerId":"1577094","baseId":"101-1-000024:2a1266dcd871935322f2","name":"마른내로","baseAddress":"서울특별시 중구 오장동 69-3","capacity":12,"baseCapacity":14,"type":"노상","lat":37.56461446,"lon":127.0002701},{"providerId":"1366600","baseId":"122-2-000002:e11c29334b09847d1def","name":"학여울역","baseAddress":"서울특별시 강남구 대치동 514","capacity":180,"baseCapacity":180,"type":"노외","lat":37.49567866,"lon":127.071912},{"providerId":"1576208","baseId":"116-1-000007:7ab59626357347415e1c","name":"온수역(남)","baseAddress":"서울특별시 구로구 온수동 51-26","capacity":41,"baseCapacity":42,"type":"노상","lat":37.49215028,"lon":126.8233807},{"providerId":"1576347","baseId":"101-1-000018:0d01659da5f7191a297a","name":"돈화문로","baseAddress":"서울특별시 중구 을지로3가 296-24(도로양쪽)","capacity":47,"baseCapacity":49,"type":"노상","lat":37.56523043,"lon":126.9926255}]];
+async function seoulBatch2Review(env,u,now=Date.now()) {
+  const base={revision:'r12',mode:'batch2_review_only',candidateCount:SEOUL_BATCH2_MAP.length,productionReady:false,productionWrite:false,displayAllowed:false};
+  const out=(status,extra={},http=200)=>({body:{...base,status,...extra},http});
+  if(typeof env.SEOUL_STAGE_KV?.get!=='function')return out('not_configured',{},503);
+  let snapshot;try{snapshot=await env.SEOUL_STAGE_KV.get('seoul-parking-snapshot:expanded-v2','json');}catch{return out('kv_read_error',{},503);}
+  if(snapshot===null)return out('no_full_snapshot');
+  const m=snapshot?.metadata,rows=snapshot?.rows;
+  const categories=['eligible','not_linked','vehicle_type_review','invalid_counts','stale_or_invalid_timestamp','invalid_identity'];
+  const n=x=>Number.isSafeInteger(x)&&x>=0;
+  if(m?.status!=='ok'||m.revision!=='seoul-collector-v1.3.0'||m.providerCode!=='INFO-000'||m.completeSnapshot!==true||m.productionReady!==false||m.productionWrite!==false||m.displayAllowed!==false||!['full_https','full_http'].includes(m.mode)||m.providerTotal!==122||m.received!==122||m.uniqueIds!==122||m.candidateCount!==65||m.candidateIdentityMatches!==65||!Array.isArray(rows)||rows.length<1||rows.length>65||m.eligibleCandidateCount!==rows.length||!categories.every(k=>n(m.counts?.[k]))||categories.reduce((s,k)=>s+m.counts[k],0)!==122||m.counts.eligible<rows.length)return out('invalid_snapshot',{},503);
+  const at=Date.parse(m.retrievedAt);if(!Number.isFinite(at)||at>now)return out('invalid_timestamp',{},503);
+  const map=new Map(SEOUL_BATCH2_MAP.map(x=>[x.providerId,x]));const seen=new Set();let fresh=0,stale=0;
+  for(const r of rows){const c=map.get(r?.seoulId),t=Date.parse(r?.sourceUpdatedAt);if(!c||seen.has(r.seoulId)||!n(r.total)||r.total!==c.capacity||!n(r.occupied)||r.occupied>r.total||!n(r.available)||r.available!==r.total-r.occupied||!Number.isFinite(t)||t>at||at-t>=1200000)return out('invalid_row',{},503);seen.add(r.seoulId);if(now-t<1200000&&now-at<1200000)fresh++;else stale++;}
+  let records;try{const manifestRes=await env.ASSETS.fetch(new Request(u.origin+'/data/manifest.json'));if(!manifestRes.ok)throw Error();const manifest=await manifestRes.json();const shard=manifest.shards.find(s=>s.region==='서울');if(!shard||!/^part-[a-f0-9]+\.json$/.test(shard.file))throw Error();const res=await env.ASSETS.fetch(new Request(u.origin+'/data/'+shard.file));if(!res.ok)throw Error();records=await res.json();if(!Array.isArray(records))throw Error();}catch{return out('base_read_error',{},503);}
+  const ids=new Map(),dupes=new Set();for(const b of records){if(ids.has(b.id))dupes.add(b.id);ids.set(b.id,b);}
+  const matched=SEOUL_BATCH2_MAP.filter(c=>{const b=ids.get(c.baseId);return b&&!dupes.has(c.baseId)&&b.region==='서울'&&b.kind==='공영'&&b.name===c.name&&b.address===c.baseAddress&&b.capacity===(c.baseCapacity??c.capacity)&&b.type===c.type&&b.lat===c.lat&&b.lon===c.lon;}).length;
+  const info={providerTotal:122,received:122,baseMatchedCount:matched,eligibleCandidateCount:rows.length,freshCandidateCount:fresh,staleCandidateCount:stale,retrievedAt:m.retrievedAt,sourceMode:m.mode};
+  if(matched!==65)return out('base_changed',info,409);
+  if(!fresh)return out('stale_data',info,503);
+  const live={};
+  for(const r of rows){const t=Date.parse(r.sourceUpdatedAt);if(now-t>=1200000||now-at>=1200000)continue;const c=map.get(r.seoulId);live[c.baseId]={provider:'서울 열린데이터광장',providerId:r.seoulId,capacity:r.total,baseCapacity:c.baseCapacity??c.capacity,available:r.available,observedAt:r.sourceUpdatedAt};}
+  return {...out('ok',{...info,readyForReview:true}),live};
+}
+
 
 export default { async fetch(req, env, ctx) {
   const u = new URL(req.url), origin = req.headers.get('Origin') || '';
@@ -234,12 +260,13 @@ export default { async fetch(req, env, ctx) {
   if (req.method !== 'GET') return json({ error: 'method' }, 405, origin);
 
   try {
+    if (u.pathname === '/api/diagnostics/seoul-batch2') { const result=await seoulBatch2Review(env,u); return json(result.body,result.http,origin); }
     if (u.pathname === '/api/diagnostics/seoul-expanded') { const result=await seoulExpandedReview(env,u); return json(result.body,result.http,origin); }
     if (u.pathname === '/api/diagnostics/seoul-stage') { const result=await seoulStageReview(env,u); return json(result.body,result.http,origin); }
     if (u.pathname === '/api/health') return json({
       version: VERSION, seoulConfigured: !!env.SEOUL_API_KEY,
       placesConfigured: !!env.KAKAO_REST_KEY, tsConfigured: !!env.TS_API_KEY, ts: 'diagnostics_only',
-      seoulLiveMode: env.SEOUL_STAGE_PUBLIC==='enabled'?'staging_kv':'disabled', seoulStagePublic: env.SEOUL_STAGE_PUBLIC==='enabled', revision:'r11', seoulExpandedMode: env.SEOUL_STAGE_PUBLIC==='enabled'&&env.SEOUL_EXPANDED_PUBLIC==='enabled'?'expanded_kv':'review_only'
+      seoulLiveMode: env.SEOUL_STAGE_PUBLIC==='enabled'?'staging_kv':'disabled', seoulStagePublic: env.SEOUL_STAGE_PUBLIC==='enabled', revision:'r12', seoulBatch2Mode:'review_only', seoulExpandedMode: env.SEOUL_STAGE_PUBLIC==='enabled'&&env.SEOUL_EXPANDED_PUBLIC==='enabled'?'expanded_kv':'review_only'
     }, 200, origin);
 
     // V1.1.0 r1: read-only staging diagnostics; never publish parking counts.
