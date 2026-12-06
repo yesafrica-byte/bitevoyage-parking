@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {feeInfo,fee,search,openState,priceLabel,coordinates} from '../public/core-v135.mjs';
+const base={id:'a',name:'일반 공영주차장',address:'서울 중구',region:'서울',lat:37.5,lon:127,kind:'공영',feeType:'무료',baseFee:0,extraFee:0,notes:'',weekday:['09:00','18:00'],saturday:['09:00','18:00'],holiday:['09:00','18:00']};
+const p=(patch={})=>({...base,...patch});
+test('explicit consistent free and zero/missing unknown',()=>{assert.equal(feeInfo(p()).kind,'free');assert.equal(fee(p(),120),0);assert.equal(feeInfo(p({feeType:'',baseFee:0})).kind,'unknown');assert.equal(fee(p({feeType:'유료'}),120),null);});
+test('conflicting fees and special conditions never qualify for free filter',()=>{for(const r of [p({baseFee:1000}),p({notes:'최초 30분 무료 이후 유료'}),p({notes:'주말 무료'}),p({name:'남대문 관광버스 주차장'}),p({name:'거주자우선주차장'}),p({feeType:'혼합'})])assert.equal(search([r],{free:true}).length,0);});
+test('special/restricted excluded by default but opt-in available',()=>{const r=p({name:'남대문 관광버스 주차장'});assert.equal(search([r]).length,0);assert.equal(search([r],{includeRestricted:true}).length,1);assert.equal(search([p({notes:'고객 전용'})]).length,0);assert.equal(search([p({notes:'버스 전용 구역 별도 운영'})]).length,1);});
+test('paid estimate, zero estimate is not free, unknown sorted last',()=>{const r=p({feeType:'유료',baseMinutes:30,baseFee:1000,extraMinutes:10,extraFee:500});assert.equal(fee(r,60),2500);const zero=p({feeType:'유료',baseMinutes:30,baseFee:0,extraMinutes:10,extraFee:500});assert.equal(priceLabel({...zero,cost:fee(zero,20)}),'0원');assert.deepEqual(search([p({id:'c',feeType:''}),{...r,id:'b'},p()],{sort:'price',minutes:60}).map(x=>x.id),['a','b','c']);});
+test('Korean time, overnight and ambiguous midnight',()=>{assert.equal(openState(p(),new Date('2026-12-07T01:00:00Z')),true);assert.equal(openState(p(),new Date('2026-12-07T11:00:00Z')),false);assert.equal(openState(p({weekday:['22:00','06:00']}),new Date('2026-12-07T17:00:00Z')),true);assert.equal(openState(p({weekday:['00:00','00:00']}),new Date('2026-12-07T01:00:00Z')),null);});
+test('invalid coordinates excluded only from location based search',()=>{const r=p({lat:0,lon:0});assert.equal(coordinates(r),false);assert.equal(search([r]).length,1);assert.equal(search([r],{center:{lat:37.5,lon:127},radius:3}).length,0);});
