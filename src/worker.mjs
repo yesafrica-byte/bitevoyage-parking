@@ -1,4 +1,4 @@
-// BiteVoyage Parking Navigator — Worker V1.1.0 r9 (controlled Seoul staging publication)
+// BiteVoyage Parking Navigator — Worker V1.1.0 r10 (isolated expanded review)
 // Seoul sample diagnostics are independent of the production API secret.
 import { seoulRow, joinSeoul } from './providers.mjs';
 
@@ -190,6 +190,33 @@ async function seoulStageReview(env,u,now=Date.now()) {
   return {...out('ok',{...info,readyForReview:true}),live};
 }
 
+// r10: separate, read-only expanded snapshot review. Existing public r9 contract stays unchanged.
+const SEOUL_EXPANDED_MAP = [...SEOUL_STAGE_MAP,...[{"providerId":"171730","baseId":"100-2-000004:0b3413b16ccc6fc5d3b9","name":"종묘","baseAddress":"서울특별시 종로구 훈정동 2","capacity":1312,"baseCapacity":1317,"type":"노외","lat":37.57313353,"lon":126.9948635},{"providerId":"172065","baseId":"102-2-000003:c8e69ca9668d85995599","name":"용산주차빌딩","baseAddress":"서울특별시 용산구 한강로2가 12-9","capacity":559,"baseCapacity":561,"type":"노외","lat":37.5342877,"lon":126.9653156},{"providerId":"172971","baseId":"115-2-000006:263169624fc67495c682","name":"방화역(동)","baseAddress":"서울특별시 강서구 방화동 830-4","capacity":67,"baseCapacity":66,"type":"노외","lat":37.57729223,"lon":126.813315},{"providerId":"172979","baseId":"115-2-000001:9985a81520415895ea11","name":"개화산역","baseAddress":"서울특별시 강서구 방화동 845","capacity":320,"baseCapacity":321,"type":"노외","lat":37.57213001,"lon":126.80519},{"providerId":"173553","baseId":"122-2-000001:250bcf4041ed3ff6dfc4","name":"수서역","baseAddress":"서울특별시 강남구 수서동 735","capacity":561,"baseCapacity":568,"type":"노외","lat":37.48785438,"lon":127.0999519},{"providerId":"173752","baseId":"123-2-000002:20aff10132cb7d36e31c","name":"복정역","baseAddress":"서울특별시 송파구 장지동 600-2","capacity":362,"baseCapacity":329,"type":"노외","lat":37.47014985,"lon":127.127733},{"providerId":"1575751","baseId":"115-2-000010:b9f23f43358b4b4ef5c5","name":"신방화역","baseAddress":"서울특별시 강서구 마곡동 739","capacity":198,"baseCapacity":199,"type":"노외","lat":37.5667867,"lon":126.8177876},{"providerId":"2877728","baseId":"121-2-000003:dbc8f0331365bef6cafa","name":"양재역","baseAddress":"서울특별시 서초구 양재동 23","capacity":885,"baseCapacity":894,"type":"노외","lat":37.4836851,"lon":127.0341178},{"providerId":"1366527","baseId":"102-2-000002:04b360efeec00352f413","name":"동작대교","baseAddress":"서울특별시 용산구 용산동6가 69-11(금강아산병원측 이촌지하차도 상부)","capacity":88,"baseCapacity":88,"type":"노외","lat":37.518016,"lon":126.9843841},{"providerId":"1372454","baseId":"116-2-000003:ee1bcd62220d4a9365f7","name":"대림노외","baseAddress":"서울특별시 구로구 구로동 120-3 외 8필지","capacity":93,"baseCapacity":93,"type":"노외","lat":37.492847,"lon":126.894332},{"providerId":"1451364","baseId":"100-1-000016:450d84dafb2a7eea995f","name":"청계7","baseAddress":"서울특별시 종로구 창신동 436-87","capacity":39,"baseCapacity":39,"type":"노상","lat":37.57000804,"lon":127.016534},{"providerId":"1496216","baseId":"122-1-000002:dac21e794717ad8e36c6","name":"압구정고가1","baseAddress":"서울특별시 강남구 신사동 668(압구정고가하부)","capacity":19,"baseCapacity":19,"type":"노상","lat":37.52643082,"lon":127.028448},{"providerId":"1496233","baseId":"122-1-000004:ed51d058d5a8a6138f85","name":"동호대교(남)","baseAddress":"서울특별시 강남구 압구정동 435(동호대교하부 올림픽대로 진입부)","capacity":18,"baseCapacity":18,"type":"노상","lat":37.52923653,"lon":127.0262531},{"providerId":"1496449","baseId":"122-1-000003:0952bfc5b8324ca48092","name":"압구정고가2","baseAddress":"서울특별시 강남구 신사동 668(압구정고가하부)","capacity":19,"baseCapacity":19,"type":"노상","lat":37.52643082,"lon":127.0284809},{"providerId":"1576313","baseId":"103-1-000002:14c853c0537a27e3fae7","name":"옥수역","baseAddress":"서울특별시 성동구 옥수동 401-1(옥수역7번출구 부근)","capacity":31,"baseCapacity":31,"type":"노상","lat":37.54219225,"lon":127.0170773},{"providerId":"1585237","baseId":"122-1-000001:ffff4494b20595cee906","name":"영동6교밑","baseAddress":"서울특별시 강남구 대치동 512-1(극동교회앞)","capacity":39,"baseCapacity":39,"type":"노상","lat":37.49509713,"lon":127.0703164}]];
+async function seoulExpandedReview(env,u,now=Date.now()) {
+  const base={revision:'r10',mode:'expanded_review_only',candidateCount:SEOUL_EXPANDED_MAP.length,productionReady:false,productionWrite:false,displayAllowed:false};
+  const out=(status,extra={},http=200)=>({body:{...base,status,...extra},http});
+  if(typeof env.SEOUL_STAGE_KV?.get!=='function')return out('not_configured',{},503);
+  let snapshot;try{snapshot=await env.SEOUL_STAGE_KV.get('seoul-parking-snapshot:expanded-v1','json');}catch{return out('kv_read_error',{},503);}
+  if(snapshot===null)return out('no_full_snapshot');
+  const m=snapshot?.metadata,rows=snapshot?.rows;
+  const categories=['eligible','not_linked','vehicle_type_review','invalid_counts','stale_or_invalid_timestamp','invalid_identity'];
+  const n=x=>Number.isSafeInteger(x)&&x>=0;
+  if(m?.status!=='ok'||m.revision!=='seoul-collector-v1.2.0'||m.providerCode!=='INFO-000'||m.completeSnapshot!==true||m.productionReady!==false||m.productionWrite!==false||m.displayAllowed!==false||!['full_https','full_http'].includes(m.mode)||m.providerTotal!==122||m.received!==122||m.uniqueIds!==122||m.candidateCount!==55||m.candidateIdentityMatches!==55||!Array.isArray(rows)||rows.length<1||rows.length>55||m.eligibleCandidateCount!==rows.length||!categories.every(k=>n(m.counts?.[k]))||categories.reduce((s,k)=>s+m.counts[k],0)!==122||m.counts.eligible<rows.length)return out('invalid_snapshot',{},503);
+  const at=Date.parse(m.retrievedAt);if(!Number.isFinite(at)||at>now)return out('invalid_timestamp',{},503);
+  const map=new Map(SEOUL_EXPANDED_MAP.map(x=>[x.providerId,x]));const seen=new Set();let fresh=0,stale=0;
+  for(const r of rows){const c=map.get(r?.seoulId),t=Date.parse(r?.sourceUpdatedAt);if(!c||seen.has(r.seoulId)||!n(r.total)||r.total!==c.capacity||!n(r.occupied)||r.occupied>r.total||!n(r.available)||r.available!==r.total-r.occupied||!Number.isFinite(t)||t>at||at-t>=1200000)return out('invalid_row',{},503);seen.add(r.seoulId);if(now-t<1200000&&now-at<1200000)fresh++;else stale++;}
+  let records;try{const manifestRes=await env.ASSETS.fetch(new Request(u.origin+'/data/manifest.json'));if(!manifestRes.ok)throw Error();const manifest=await manifestRes.json();const shard=manifest.shards.find(s=>s.region==='서울');if(!shard||!/^part-[a-f0-9]+\.json$/.test(shard.file))throw Error();const res=await env.ASSETS.fetch(new Request(u.origin+'/data/'+shard.file));if(!res.ok)throw Error();records=await res.json();if(!Array.isArray(records))throw Error();}catch{return out('base_read_error',{},503);}
+  const ids=new Map(),dupes=new Set();for(const b of records){if(ids.has(b.id))dupes.add(b.id);ids.set(b.id,b);}
+  const matched=SEOUL_EXPANDED_MAP.filter(c=>{const b=ids.get(c.baseId);return b&&!dupes.has(c.baseId)&&b.region==='서울'&&b.kind==='공영'&&b.name===c.name&&b.address===c.baseAddress&&b.capacity===(c.baseCapacity??c.capacity)&&b.type===c.type&&b.lat===c.lat&&b.lon===c.lon;}).length;
+  const info={providerTotal:122,received:122,baseMatchedCount:matched,eligibleCandidateCount:rows.length,freshCandidateCount:fresh,staleCandidateCount:stale,retrievedAt:m.retrievedAt,sourceMode:m.mode};
+  if(matched!==55)return out('base_changed',info,409);
+  if(!fresh)return out('stale_data',info,503);
+  const live={};
+  for(const r of rows){const t=Date.parse(r.sourceUpdatedAt);if(now-t>=1200000||now-at>=1200000)continue;const c=map.get(r.seoulId);live[c.baseId]={provider:'서울 열린데이터광장',providerId:r.seoulId,capacity:r.total,baseCapacity:c.baseCapacity??c.capacity,available:r.available,observedAt:r.sourceUpdatedAt};}
+  return {...out('ok',{...info,readyForReview:true}),live};
+}
+
+
 export default { async fetch(req, env, ctx) {
   const u = new URL(req.url), origin = req.headers.get('Origin') || '';
   if (!u.pathname.startsWith('/api/')) {
@@ -207,11 +234,12 @@ export default { async fetch(req, env, ctx) {
   if (req.method !== 'GET') return json({ error: 'method' }, 405, origin);
 
   try {
+    if (u.pathname === '/api/diagnostics/seoul-expanded') { const result=await seoulExpandedReview(env,u); return json(result.body,result.http,origin); }
     if (u.pathname === '/api/diagnostics/seoul-stage') { const result=await seoulStageReview(env,u); return json(result.body,result.http,origin); }
     if (u.pathname === '/api/health') return json({
       version: VERSION, seoulConfigured: !!env.SEOUL_API_KEY,
       placesConfigured: !!env.KAKAO_REST_KEY, tsConfigured: !!env.TS_API_KEY, ts: 'diagnostics_only',
-      seoulLiveMode: env.SEOUL_STAGE_PUBLIC==='enabled'?'staging_kv':'disabled', seoulStagePublic: env.SEOUL_STAGE_PUBLIC==='enabled', revision:'r9'
+      seoulLiveMode: env.SEOUL_STAGE_PUBLIC==='enabled'?'staging_kv':'disabled', seoulStagePublic: env.SEOUL_STAGE_PUBLIC==='enabled', revision:'r10', seoulExpandedMode:'review_only'
     }, 200, origin);
 
     // V1.1.0 r1: read-only staging diagnostics; never publish parking counts.
